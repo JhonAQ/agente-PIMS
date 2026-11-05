@@ -9,6 +9,7 @@ export type Dictamen =
 
 export interface Hallazgo {
   controlId: string;
+  controlIso27701?: string;   // Ej: A.7.4.7, A.7.4.8, A.7.2.3, A.7.5.2
   principio: string;
   condicion: string;
   criterio: string;
@@ -17,6 +18,32 @@ export interface Hallazgo {
   sancionUIT: string;
   sancionSoles: string;
   recomendacion: string;
+  filasEvidencia?: string[]; // IDs de filas o códigos de activo involucrados
+}
+
+export interface SqlEvidencia {
+  consultaId: string;
+  titulo: string;
+  sqlEjecutado: string;
+  registrosAfectados: number;
+  alertaDetectada: string;
+  filasAuditadas: Record<string, unknown>[];
+}
+
+export interface TrazabilidadAuditoriaBD {
+  fuenteDatos: string;
+  esquema: string;
+  modoConexion: "POSTGRESQL_LIVE" | "EMBEDDED_DEMO_G8";
+  consultasEjecutadas: SqlEvidencia[];
+  payloadSanitizadoAnexo05: Record<string, unknown>;
+  hashEvidenciaSha256: string;
+  timestamp: string;
+  resumenConteo: {
+    activosAuditados: number;
+    consentimientosAuditados: number;
+    operacionesAuditadas: number;
+    evaluacionesAuditadas: number;
+  };
 }
 
 export interface ResultadoAuditoria {
@@ -26,6 +53,7 @@ export interface ResultadoAuditoria {
     unidadEvaluadora: string;
     documentoAuditado: string;
     modoContexto: "LPDP_GENERAL" | "UNSA";
+    origenAuditoria?: "DOCUMENTO" | "BASE_DE_DATOS_SQL";
   };
   scoreCumplimiento: number;         // 0-100
   dictamen: Dictamen;
@@ -34,6 +62,8 @@ export interface ResultadoAuditoria {
   analisisGemini?: string;           // Análisis cualitativo adicional del LLM
   sancionTotalEstimadaUIT: string;
   sancionTotalEstimadaSoles: string;
+  trazabilidadBD?: TrazabilidadAuditoriaBD;
+  controlesIso27701Auditados?: string[];
 }
 
 export interface ChatMessage {

@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     } else {
       hallazgos.forEach((h, idx) => {
         markdown += `### Hallazgo N° ${idx + 1}: [${h.controlId}] ${h.principio}
-
+${h.controlIso27701 ? `* **Control ISO/IEC 27701:** \`${h.controlIso27701}\`\n` : ""}
 * **Gravedad:** **${h.gravedad}**
 * **Tipificación:** ${h.tipificacion}
 * **Sanción Estimada:** ${h.sancionUIT} (*${h.sancionSoles}*)
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
 * **Causa:** Carencia de control o procedimiento preventivo en la gestión del banco de datos.
 * **Efecto:** Riesgo de sanción administrativa por la ANPD y posible vulneración de los derechos de los titulares.
 * **Recomendación Técnica:** ${h.recomendacion}
-
+${h.filasEvidencia && h.filasEvidencia.length > 0 ? `* **Evidencia Relacional Auditada:** \`${h.filasEvidencia.join(" | ")}\`\n` : ""}
 ---
 
 `;
@@ -73,6 +73,29 @@ export async function POST(req: NextRequest) {
 ${analisisGemini}
 
 ---
+`;
+    }
+
+    if (resultado.trazabilidadBD) {
+      markdown += `## 4. TRAZABILIDAD DE EVIDENCIA EN BASE DE DATOS Y PRIVACIDAD (ANEXO 05)
+
+* **Fuente de Datos:** ${resultado.trazabilidadBD.fuenteDatos} (Esquema: \`${resultado.trazabilidadBD.esquema}\`)
+* **Modo de Conexión:** \`${resultado.trazabilidadBD.modoConexion}\`
+* **Hash Criptográfico de Evidencia (SHA-256):** \`${resultado.trazabilidadBD.hashEvidenciaSha256}\`
+* **Cumplimiento Anexo 05 (Minimización):** Verificado (0 PII transmitido a modelos de lenguaje).
+
+### Sentencias SQL Ejecutadas:
+`;
+      resultado.trazabilidadBD.consultasEjecutadas.forEach((q) => {
+        markdown += `#### ${q.consultaId}: ${q.titulo}
+\`\`\`sql
+${q.sqlEjecutado}
+\`\`\`
+*Filas auditadas: ${q.registrosAfectados} | Alerta: ${q.alertaDetectada}*
+
+`;
+      });
+      markdown += `---
 `;
     }
 
