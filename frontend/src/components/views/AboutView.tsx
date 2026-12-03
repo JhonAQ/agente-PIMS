@@ -7,7 +7,7 @@ import { useAgent } from "@/components/agent/AgentProvider";
 const CYCLE = [
   { icon: Eye, title: "Percibe", text: "Lee los módulos del PIMS con un rol de solo lectura" },
   { icon: Gauge, title: "Mide", text: "Calcula los 20 indicadores con SQL determinista" },
-  { icon: Brain, title: "Razona", text: "Gemini busca causas y tendencias con datos sin PII" },
+  { icon: Brain, title: "Razona", text: "Claude busca causas y tendencias con datos sin PII" },
   { icon: PenLine, title: "Propone", text: "Redacta informes y medidas correctivas" },
   { icon: ShieldCheck, title: "Actúa", text: "Escribe en el PIMS solo tras aprobación humana" },
 ];

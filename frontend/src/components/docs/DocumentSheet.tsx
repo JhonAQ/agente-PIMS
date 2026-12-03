@@ -15,6 +15,8 @@ export interface SheetProps {
   org: Organization;
   sections: Record<string, string>;
   activeSection?: string | null;
+  /** Mientras el agente escribe, la vista sigue su cursor */
+  follow?: boolean;
   editable?: boolean;
   onEditSection?: (id: string, text: string) => void;
   onEvidence?: (k: string) => void;
@@ -34,10 +36,37 @@ const noop = () => () => {};
 const isClient = () => true;
 const isServer = () => false;
 
-/** Revela el texto poco a poco cuando la sección se está escribiendo */
-function TypeText({ text, live }: { text: string; live: boolean }) {
+/** Lleva el cursor del agente a la franja visible del área de trabajo (como en un editor colaborativo) */
+function keepInView(el: HTMLElement) {
+  const box = document.getElementById("main-scroll");
+  if (!box) return;
+  const r = el.getBoundingClientRect();
+  const b = box.getBoundingClientRect();
+  const top = b.top + b.height * 0.18;
+  const bottom = b.top + b.height * 0.68;
+  if (r.top >= top && r.bottom <= bottom) return;
+  box.scrollBy({ top: r.top - (b.top + b.height * 0.4), behavior: "smooth" });
+}
+
+/** Cursor del agente esperando en la próxima sección mientras consulta los datos */
+function WaitingCursor({ follow }: { follow?: boolean }) {
+  const cursor = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (follow && cursor.current) keepInView(cursor.current);
+  }, [follow]);
+  return (
+    <span ref={cursor} aria-hidden="true">
+      <span className="agent-cursor waiting" />
+      <span className="agent-badge">Agente de Indicadores · consultando el PIMS</span>
+    </span>
+  );
+}
+
+/** Revela el texto poco a poco cuando la sección se está escribiendo, con el cursor del agente al final */
+function TypeText({ text, live, follow }: { text: string; live: boolean; follow?: boolean }) {
   const [shown, setN] = useState(live ? 0 : text.length);
   const [prev, setPrev] = useState(text);
+  const cursor = useRef<HTMLSpanElement>(null);
   if (prev !== text) {
     setPrev(text);
     setN(live ? 0 : text.length);
@@ -45,10 +74,24 @@ function TypeText({ text, live }: { text: string; live: boolean }) {
   const n = live ? shown : text.length;
   useEffect(() => {
     if (!live) return;
-    const id = setInterval(() => setN((v) => (v >= text.length ? (clearInterval(id), v) : Math.min(text.length, v + 4))), 16);
+    const id = setInterval(() => setN((v) => (v >= text.length ? (clearInterval(id), v) : Math.min(text.length, v + 3))), 16);
     return () => clearInterval(id);
   }, [text, live]);
-  return <span className={live && n < text.length ? "caret" : ""}>{text.slice(0, n)}</span>;
+  // Sigue al cursor: al empezar la sección y cada vez que el texto baja de línea
+  const line = Math.floor(n / 90);
+  useEffect(() => {
+    if (live && follow && cursor.current) keepInView(cursor.current);
+  }, [live, follow, line]);
+  return (
+    <>
+      {text.slice(0, n)}
+      {live && (
+        <span ref={cursor} className="agent-cursor" contentEditable={false} aria-hidden="true">
+          <span className="agent-flag">Agente de Indicadores</span>
+        </span>
+      )}
+    </>
+  );
 }
 
 /** Reemplaza los marcadores de la plantilla ({validez} y los [campos] del curso) con los datos de la organización */
@@ -96,8 +139,8 @@ function BlockView({ b, p, measuring }: { b: Block; p: SheetProps; measuring?: b
       const live = !measuring && p.activeSection === b.id;
       if (!text)
         return (
-          <p className="doc-p doc-pending">
-            [{b.hint}: lo redacta el Agente de Indicadores con datos del PIMS]
+          <p className={`doc-p doc-pending ${live ? "doc-agent live" : ""}`}>
+            {live && <WaitingCursor follow={p.follow} />}[{b.hint}: lo redacta el Agente de Indicadores con datos del PIMS]
           </p>
         );
       const editable = !measuring && p.editable && !live;
@@ -108,7 +151,7 @@ function BlockView({ b, p, measuring }: { b: Block; p: SheetProps; measuring?: b
           suppressContentEditableWarning
           onBlur={editable ? (e) => p.onEditSection?.(b.id, e.currentTarget.innerText.trim()) : undefined}
         >
-          {measuring || p.printing ? text : <TypeText key={text} text={text} live={live} />}
+          {measuring || p.printing ? text : <TypeText key={text} text={text} live={live} follow={p.follow} />}
           {!live && !p.printing && b.evidence?.length ? (
             <span className="no-print" contentEditable={false}>
               {" "}

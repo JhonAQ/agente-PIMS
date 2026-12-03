@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { ArrowLeft, Check, ChevronDown, Download, Eye, FileDown, PenLine, Printer, Upload } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Check, Crosshair, ChevronDown, Download, Eye, FileDown, PenLine, Printer, Upload } from "lucide-react";
 import { useAgent } from "@/components/agent/AgentProvider";
 import { DocumentPages } from "@/components/docs/DocumentSheet";
 import { buildDoc } from "@/lib/docs/templates";
@@ -52,6 +52,30 @@ export function ReportView() {
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [exporting, setExporting] = useState(false);
+
+  // Mientras el agente escribe, la vista sigue su cursor. Si el usuario se desplaza por su cuenta, se deja de
+  // seguir y aparece «Seguir al agente» para volver.
+  const live = writingDoc === openDocId && status === "running";
+  const [follow, setFollow] = useState(true);
+  const [wasLive, setWasLive] = useState(live);
+  if (wasLive !== live) {
+    setWasLive(live);
+    if (live) setFollow(true);
+  }
+  useEffect(() => {
+    if (!live) return;
+    const stop = () => setFollow(false);
+    const onKey = (e: KeyboardEvent) => ["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End", " "].includes(e.key) && !(e.target as HTMLElement).isContentEditable && stop();
+    const box = document.getElementById("main-scroll");
+    box?.addEventListener("wheel", stop, { passive: true });
+    box?.addEventListener("touchmove", stop, { passive: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      box?.removeEventListener("wheel", stop);
+      box?.removeEventListener("touchmove", stop);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [live]);
 
   const isForm = openDocId.startsWith("mc:");
   const record = doc(openDocId);
@@ -177,12 +201,31 @@ export function ReportView() {
           meta={meta}
           org={org}
           sections={isForm ? {} : record.sections}
-          activeSection={writing ? activeSection : null}
+          activeSection={writing ? (activeSection ?? def.agentSections.find((x) => !record.sections[x.id])?.id ?? null) : null}
+          follow={writing && follow}
           editable={editing}
           onEditSection={(id, text) => editSection(openDocId, id, text)}
           onEvidence={openEvidence}
         />
       </div>
+
+      {writing && (
+        <div className="pointer-events-none sticky bottom-5 z-20 mt-[-44px] flex justify-center">
+          {follow ? (
+            <span className="rise inline-flex items-center gap-2 rounded-full border border-line bg-surface/95 px-3.5 py-1.5 text-[12.5px] text-dim shadow-md backdrop-blur">
+              <span className="dot-pulse h-1.5 w-1.5 rounded-full bg-ai" />
+              Escribiendo: <span className="font-medium text-ink">{(activeSection ? def.agentSections.find((x) => x.id === activeSection)?.title.replace(/^[\d.]+\s*/, "") : null) ?? "consultando datos del PIMS…"}</span>
+            </span>
+          ) : (
+            <button
+              onClick={() => setFollow(true)}
+              className="rise pointer-events-auto inline-flex items-center gap-2 rounded-full bg-ai px-3.5 py-1.5 text-[12.5px] font-medium text-white shadow-md hover:opacity-90"
+            >
+              <Crosshair size={14} /> Seguir al agente
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

@@ -13,7 +13,7 @@ Cláusulas que cubre: 6.2 (objetivos), 9.1 (seguimiento y medición), 9.3 (revis
 flowchart LR
   UI["Interfaz Next.js<br/>Resumen, Indicadores, Acciones,<br/>Documentos, Organización"]
   API["Rutas /api<br/>indicadores, agent (SSE), acciones,<br/>documentos, plantillas, foto, bitácora"]
-  AG["Agente<br/>Gemini + 8 herramientas"]
+  AG["Agente<br/>Claude (respaldo Gemini) + 8 herramientas"]
   RO[("Supabase · esquema demo<br/>PIMS Gestitel<br/>rol agente_ro: solo lectura,<br/>sin columnas con datos personales")]
   APP[("Supabase · esquema app<br/>organización, plantillas, documentos,<br/>medidas, bitácora<br/>rol agente_app")]
   UI --> API
@@ -26,7 +26,8 @@ flowchart LR
 - Los 20 indicadores se calculan con SQL determinista (`src/lib/indicadores/sql.ts`). El modelo nunca inventa cifras: las pide a las herramientas.
 - El modelo solo recibe conteos y agregados. El rol `agente_ro` no tiene permiso sobre las columnas con datos personales, y la pregunta del usuario se enmascara (DNI, correo, teléfono) antes de enviarla (Anexo 05).
 - `proponer_medida_correctiva` solo deja una propuesta; registrarla requiere la aprobación del DPO en la interfaz.
-- Plan B: si Gemini no responde o se agota la cuota, el agente lo avisa y reproduce una ejecución grabada con los mismos datos.
+- Modelo: Claude Sonnet 5.5 sin razonamiento entre herramientas (el más rápido y estable en nuestras pruebas: unos 100 s por informe completo), con Claude Opus 5.5 de respaldo. Si Claude no responde, se usa Gemini.
+- Plan B: si ningún modelo responde o se agotan los créditos, el agente lo avisa y reproduce una ejecución grabada con los mismos datos.
 
 ## Cómo levantarlo
 
@@ -43,8 +44,10 @@ Variables de `.env.local` (solo los nombres; los valores los tiene el grupo):
 
 | Variable | Para qué |
 | --- | --- |
-| `GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP` | Claves de Gemini; la segunda se usa si la primera falla |
-| `GEMINI_AGENT_MODEL` | Opcional. Modelo del agente (por defecto `gemini-3-flash-preview`, con respaldo automático) |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` | Clave de Claude y URL base del proveedor (vacía para la API de Anthropic) |
+| `ANTHROPIC_MODEL` | Opcional. Modelo principal (por defecto `claude-sonnet-5-5`, respaldo `claude-opus-5-5`) |
+| `GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP` | Claves de Gemini, respaldo si Claude falla |
+| `GEMINI_AGENT_MODEL` | Opcional. Modelo de Gemini de respaldo (por defecto `gemini-3-flash-preview`) |
 | `DATABASE_URL` | Conexión con el rol `agente_ro` (pooler de Supabase) |
 | `DATABASE_URL_APP` | Conexión con el rol `agente_app` (esquema `app` y foto mensual) |
 | `PIMS_ADMIN_PASSWORD` | Solo para los scripts de `db/` (no lo usa la aplicación) |

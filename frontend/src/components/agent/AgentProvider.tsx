@@ -398,7 +398,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
     [apply],
   );
 
-  /** Ejecuta el agente real (/api/agent, Gemini + herramientas sobre la base del PIMS) */
+  /** Ejecuta el agente real (/api/agent, Claude + herramientas sobre la base del PIMS) */
   const start = useCallback(
     async (text: string, docId: string | null, fallback: [number, AgentEvent][]) => {
       timers.current.forEach(clearTimeout);

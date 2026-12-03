@@ -12,7 +12,7 @@ seguir este guion. Los tiempos son acumulados.
 4. Calentar el agente con una pregunta corta (por ejemplo, «¿Qué indicador empeoró más?»). Luego recargar
    la página para limpiar el chat.
 5. Tener a mano un logo en PNG y una plantilla `.docx` para subir (sirve `Plantilla_en_blanco.docx` con otro nombre).
-6. Plan B: si Gemini falla o se agota la cuota, el agente lo dice en el panel y muestra una ejecución
+6. Plan B: si Claude y Gemini fallan o se agotan los créditos, el agente lo dice en el panel y muestra una ejecución
    grabada con los mismos datos. Se continúa igual y se explica que es el mecanismo de respaldo.
 
 ## 0:00 a 1:30. Contexto
@@ -40,7 +40,7 @@ seguir este guion. Los tiempos son acumulados.
 ## 5:30 a 9:30. Informe de revisión por la dirección (cláusula 9.3)
 
 - **Documentos** y luego **Preparar con el agente** en el informe de revisión.
-- Mientras redacta (de 45 a 75 segundos) explicar:
+- Mientras redacta (de 1 a 2 minutos; la vista sigue al cursor del agente sección por sección) explicar:
   - es nuestra recreación de `Plantilla_en_blanco.docx`, con portada, tabla de control, historial de
     modificaciones, índice y numeración «Página X de Y»;
   - cada sección corresponde a una entrada de la cláusula 9.3 (acciones anteriores, cambios en el contexto,

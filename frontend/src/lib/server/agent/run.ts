@@ -1,4 +1,5 @@
 import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI, type Content, type Part } from "@google/genai";
 import type { AgentEvent } from "@/lib/agent/events";
 import { DEMO_PROMPT, DEMO_SCRIPT, DOC_SCRIPTS, quickScript } from "@/lib/agent/demoRun";
@@ -21,6 +22,11 @@ export interface AgentRequest {
   openDoc?: { title: string; sections: Record<string, string> };
 }
 
+// Proveedor principal: Claude. Sonnet 5.5 sin razonamiento entre herramientas fue el más rápido y estable en las
+// pruebas (~11 s por paso de redacción, frente a 16-36 s de Opus 5.5). Respaldo: Opus 5.5, luego Gemini y el guion grabado.
+const CLAUDE_MODELS = [...new Set([process.env.ANTHROPIC_MODEL, "claude-sonnet-5-5", "claude-opus-5-5"].filter(Boolean) as string[])];
+/** Sonnet 5.5 acepta apagar el razonamiento; en Opus 5.5 siempre está activo y se controla con el esfuerzo */
+const thinkingFor = (model: string): Anthropic.ThinkingConfigParam | undefined => (model.startsWith("claude-sonnet-5-5") ? { type: "between_tools" } : undefined);
 const MODELS = [process.env.GEMINI_AGENT_MODEL, "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"].filter(Boolean) as string[];
 const keys = () => [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_BACKUP].filter(Boolean) as string[];
 
@@ -51,6 +57,7 @@ Reglas:
 - Antes de cada llamada a herramienta escribe UNA frase corta en español que diga qué vas a verificar y por qué (se muestra como tu razonamiento).
 - Trabajas solo con agregados. Nunca pidas ni muestres nombres, DNI, correos ni teléfonos de titulares.
 - No escribes nada en el PIMS por tu cuenta: proponer_medida_correctiva solo deja una propuesta que una persona aprueba.
+- Usa pocas herramientas: las justas para responder con datos (normalmente 1 a 3).
 - Responde en español, breve y claro, para alguien que decide. Usa **negritas** para las cifras clave. Máximo 120 palabras salvo que pidan más. Sin tablas largas.
 - Cuando propongas una medida correctiva, menciona su código y que espera aprobación.
 - Si te preguntan algo fuera del PIMS, responde que solo trabajas con los indicadores del PIMS.`;
@@ -68,8 +75,8 @@ Reglas:
     `
 
 MODO DOCUMENTO: estás redactando «${docTitle}» sobre ${req.docId?.startsWith("tpl:") ? "una plantilla que subió el usuario. Relaciona cada sección con los indicadores del PIMS que correspondan; si una sección no tiene relación con los indicadores, redáctala de forma general y coherente con la ISO/IEC 27701 y la Ley 29733" : "la plantilla del curso"}. Debes:
-1. Consultar los datos con las herramientas (indicadores, desgloses, tendencias, cruces y medidas correctivas) antes de escribir.
-2. Llamar a rellenar_plantilla con TODAS estas secciones (id: título), en este orden. Puedes llamarla varias veces con grupos de secciones:
+1. Consultar primero lo esencial: consultar_indicadores y consultar_medidas_correctivas, y después como máximo 4 herramientas más (detalle_indicador de los indicadores críticos, ver_tendencia o cruzar_indicadores). No pidas el detalle de todos los indicadores: la tabla del documento ya los trae.
+2. Llamar a rellenar_plantilla con TODAS estas secciones (id: título), en este orden, en grupos de 2 o 3 secciones por llamada (así el usuario ve el documento llenarse en vivo):
 ${sections.map((s) => `   - ${s.id}: ${s.title}`).join("\n")}
 3. Redactar cada sección en tono formal e impersonal, entre 50 y 110 palabras, con las cifras reales. Sin títulos ni viñetas dentro del texto. No repitas la tabla de indicadores: el documento ya la incluye.
 4. Si un indicador crítico no tiene una medida correctiva abierta, propón como máximo una con proponer_medida_correctiva.
@@ -84,29 +91,105 @@ function scriptFor(req: AgentRequest): [number, AgentEvent][] {
   return quickScript(req.prompt);
 }
 
-const KNOWN = new Set(DECLARATIONS.map((d) => d.name!));
-const clean = (t: string) => t.replace(/<\|[^>\n]*\|?>?/g, "").replace(/\n{3,}/g, "\n\n").trim();
+interface ToolCall {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+}
+interface ToolResult {
+  id: string;
+  name: string;
+  output: unknown;
+  error?: boolean;
+}
+/** Un proveedor de modelo: da el siguiente paso (texto y llamadas a herramientas) y recibe los resultados */
+interface Driver {
+  next(): Promise<{ text: string; calls: ToolCall[] }>;
+  respond(results: ToolResult[]): void;
+  model(): string;
+}
+type Turn = { role: "user" | "model"; text: string };
 
-/** Ejecuta el agente y emite el contrato de eventos (el mismo que consume la interfaz) */
-export async function runAgent(req: AgentRequest, emit: (ev: AgentEvent) => void, signal?: AbortSignal) {
-  const org = { ...DEFAULT_ORG, ...(req.org ?? {}) };
-  const tpl = req.docId?.startsWith("tpl:") ? await getTemplate(req.docId) : null;
-  const doc = req.docId ? buildDoc(req.docId, { org, kpis: evaluateList(KPIS), actions: INITIAL_ACTIONS, templates: tpl ? { [req.docId]: tpl } : {} }) : null;
-  const sections = doc?.agentSections;
-  const { text: prompt, masked } = maskPII(req.prompt);
-  if (masked) emit({ type: "notice", text: `Se ocultaron ${masked} datos personales de tu mensaje antes de enviarlo al modelo (Anexo 05).` });
+/** Pasa las declaraciones de herramientas (formato Gemini) a JSON Schema para Claude */
+function toSchema(x: unknown): unknown {
+  if (Array.isArray(x)) return x.map(toSchema);
+  if (x && typeof x === "object") return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k === "type" && typeof v === "string" ? v.toLowerCase() : toSchema(v)]));
+  return x;
+}
+const CLAUDE_TOOLS: Anthropic.Tool[] = DECLARATIONS.map((d) => ({
+  name: d.name!,
+  description: d.description ?? "",
+  input_schema: { type: "object", ...(toSchema(d.parameters ?? {}) as object) } as Anthropic.Tool.InputSchema,
+}));
 
-  const contents: Content[] = [
-    ...(req.history ?? []).slice(-6).map((h) => ({ role: h.role, parts: [{ text: maskPII(h.text).text }] })),
-    { role: "user", parts: [{ text: prompt }] },
-  ];
+function claudeDriver(system: string, history: Turn[], prompt: string, signal?: AbortSignal): Driver {
+  const client = new Anthropic({ baseURL: process.env.ANTHROPIC_BASE_URL || undefined, timeout: 90_000, maxRetries: 1 });
+  // La conversación debe empezar por el usuario y alternar roles
+  const messages: Anthropic.MessageParam[] = [];
+  for (const h of [...history, { role: "user" as const, text: prompt }]) {
+    const role = h.role === "model" ? "assistant" : "user";
+    if (!messages.length && role === "assistant") continue;
+    const last = messages[messages.length - 1];
+    if (last?.role === role) last.content = `${last.content as string}\n\n${h.text}`;
+    else messages.push({ role, content: h.text });
+  }
+  let pinned = 0;
+  return {
+    model: () => CLAUDE_MODELS[pinned],
+    async next() {
+      let last: unknown;
+      for (let i = pinned; i < CLAUDE_MODELS.length; i++) {
+        try {
+          const t0 = Date.now();
+          const r = await client.messages.create(
+            {
+              model: CLAUDE_MODELS[i],
+              max_tokens: 16000,
+              system,
+              tools: CLAUDE_TOOLS,
+              messages,
+              output_config: { effort: "low" },
+              ...(thinkingFor(CLAUDE_MODELS[i]) ? { thinking: thinkingFor(CLAUDE_MODELS[i]) } : {}),
+              cache_control: { type: "ephemeral" },
+            },
+            { signal },
+          );
+          // Si el modelo declina, se intenta con el siguiente
+          if (r.stop_reason === "refusal") {
+            last = new Error(`refusal en ${CLAUDE_MODELS[i]}`);
+            continue;
+          }
+          console.info(`[agente] pedido ${CLAUDE_MODELS[i]} → respondió ${r.model} · ${Date.now() - t0} ms · entrada ${r.usage.input_tokens + (r.usage.cache_read_input_tokens ?? 0) + (r.usage.cache_creation_input_tokens ?? 0)} (caché ${r.usage.cache_read_input_tokens ?? 0}) · salida ${r.usage.output_tokens} · ${r.stop_reason}`);
+          pinned = i;
+          messages.push({ role: "assistant", content: r.content });
+          const text = r.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+          const calls = r.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use").map((b) => ({ id: b.id, name: b.name, args: (b.input ?? {}) as Record<string, unknown> }));
+          return { text, calls };
+        } catch (e) {
+          if (signal?.aborted) throw e;
+          console.warn(`[agente] ${CLAUDE_MODELS[i]} falló: ${(e as Error).message.slice(0, 200)}`);
+          last = e;
+        }
+      }
+      throw last;
+    },
+    respond(results) {
+      messages.push({
+        role: "user",
+        content: results.map((x) => ({ type: "tool_result" as const, tool_use_id: x.id, content: JSON.stringify(x.output ?? null), is_error: x.error || undefined })),
+      });
+    },
+  };
+}
+
+function geminiDriver(system: string, history: Turn[], prompt: string, signal?: AbortSignal): Driver {
+  const contents: Content[] = [...history.map((h) => ({ role: h.role, parts: [{ text: h.text }] })), { role: "user", parts: [{ text: prompt }] }];
   const config = (model: string) => ({
-    systemInstruction: systemPrompt(req, org, sections, doc?.title),
+    systemInstruction: system,
     tools: [{ functionDeclarations: DECLARATIONS }],
     temperature: 0.3,
     ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: "low" as never } } : {}),
   });
-
   let pinned: { client: GoogleGenAI; model: string } | null = null;
   let model = "";
   const call = async () => {
@@ -134,57 +217,97 @@ export async function runAgent(req: AgentRequest, emit: (ev: AgentEvent) => void
       }
     throw last;
   };
+  return {
+    model: () => model,
+    async next() {
+      const r = await call();
+      const parts: Part[] = r.candidates?.[0]?.content?.parts ?? [];
+      contents.push({ role: "model", parts });
+      const text = parts.filter((p) => p.text && !p.thought).map((p) => p.text).join("");
+      const calls = parts.filter((p) => p.functionCall).map((p, i) => ({ id: p.functionCall!.id ?? `f${i}`, name: p.functionCall!.name ?? "", args: (p.functionCall!.args ?? {}) as Record<string, unknown> }));
+      return { text, calls };
+    },
+    respond(results) {
+      contents.push({ role: "user", parts: results.map((x) => ({ functionResponse: { id: x.id, name: x.name, response: x.error && !x.output ? { error: "falló" } : { output: x.output } } })) });
+    },
+  };
+}
+
+const KNOWN = new Set(DECLARATIONS.map((d) => d.name!));
+const clean = (t: string) => t.replace(/<\|[^>\n]*\|?>?/g, "").replace(/\n{3,}/g, "\n\n").trim();
+
+/** Ejecuta el agente y emite el contrato de eventos (el mismo que consume la interfaz) */
+export async function runAgent(req: AgentRequest, emit: (ev: AgentEvent) => void, signal?: AbortSignal) {
+  const org = { ...DEFAULT_ORG, ...(req.org ?? {}) };
+  const tpl = req.docId?.startsWith("tpl:") ? await getTemplate(req.docId) : null;
+  const doc = req.docId ? buildDoc(req.docId, { org, kpis: evaluateList(KPIS), actions: INITIAL_ACTIONS, templates: tpl ? { [req.docId]: tpl } : {} }) : null;
+  const sections = doc?.agentSections;
+  const { text: prompt, masked } = maskPII(req.prompt);
+  if (masked) emit({ type: "notice", text: `Se ocultaron ${masked} datos personales de tu mensaje antes de enviarlo al modelo (Anexo 05).` });
+
+  const system = systemPrompt(req, org, sections, doc?.title);
+  const history = (req.history ?? []).slice(-6).map((h) => ({ role: h.role, text: maskPII(h.text).text }));
+  const drivers: (() => Driver)[] = [];
+  if (process.env.ANTHROPIC_API_KEY) drivers.push(() => claudeDriver(system, history, prompt, signal));
+  if (keys().length) drivers.push(() => geminiDriver(system, history, prompt, signal));
 
   let seq = 0;
   const filled = new Set<string>();
-  let answered = false;
   try {
-    if (!keys().length) throw new Error("Sin GEMINI_API_KEY");
-    for (let step = 0; step < 14 && !signal?.aborted; step++) {
-      const r = await call();
-      const content = r.candidates?.[0]?.content;
-      const parts: Part[] = content?.parts ?? [];
-      const calls = parts.filter((p) => p.functionCall);
-      const text = clean(parts.filter((p) => p.text && !p.thought).map((p) => p.text).join(""));
-      contents.push({ role: "model", parts });
-
-      if (!calls.length) {
-        emit({ type: "answer", text: text || "Listo." });
-        answered = true;
-        break;
-      }
-      if (text) emit({ type: "thinking", text });
-
-      const responses: Part[] = [];
-      for (const p of calls) {
-        const fc = p.functionCall!;
-        const args = (fc.args ?? {}) as Record<string, unknown>;
-        // Nombre de herramienta inexistente: se corrige con el modelo sin mostrarlo en el panel
-        if (!KNOWN.has(fc.name ?? "")) {
-          responses.push({ functionResponse: { id: fc.id, name: fc.name ?? "desconocida", response: { error: `No existe la herramienta ${fc.name}. Usa una de: ${[...KNOWN].join(", ")}` } } });
-          continue;
+    if (!drivers.length) throw new Error("Sin claves de modelo");
+    let lastErr: unknown;
+    for (const make of drivers) {
+      const d = make();
+      try {
+        let answered = false;
+        for (let step = 0; step < 14 && !signal?.aborted; step++) {
+          const { text, calls } = await d.next();
+          if (!calls.length) {
+            emit({ type: "answer", text: clean(text) || "Listo." });
+            answered = true;
+            break;
+          }
+          if (clean(text)) emit({ type: "thinking", text: clean(text) });
+          const results: ToolResult[] = [];
+          for (const c of calls) {
+            // Nombre de herramienta inexistente: se corrige con el modelo sin mostrarlo en el panel
+            if (!KNOWN.has(c.name)) {
+              results.push({ id: c.id, name: c.name, output: { error: `No existe la herramienta ${c.name}. Usa una de: ${[...KNOWN].join(", ")}` }, error: true });
+              continue;
+            }
+            const id = `g${++seq}`;
+            emit({ type: "tool_start", id, name: c.name, args: argSummary(c.name, c.args), kind: toolKind(c.name) });
+            const t = Date.now();
+            let res;
+            let error = false;
+            try {
+              res = await runTool(c.name, c.args, { emit, docId: req.docId, docSections: sections, filled });
+            } catch (e) {
+              error = true;
+              res = { lines: [`Error: ${(e as Error).message.slice(0, 90)}`], data: { error: (e as Error).message } };
+            }
+            emit({ type: "tool_end", id, ms: res.ms ?? Date.now() - t, lines: res.lines });
+            results.push({ id: c.id, name: c.name, output: res.data, error });
+          }
+          d.respond(results);
         }
-        const id = `g${++seq}`;
-        emit({ type: "tool_start", id, name: fc.name!, args: argSummary(fc.name!, args), kind: toolKind(fc.name!) });
-        const t = Date.now();
-        let res;
-        try {
-          res = await runTool(fc.name!, args, { emit, docId: req.docId, docSections: sections, filled });
-        } catch (e) {
-          res = { lines: [`Error: ${(e as Error).message.slice(0, 90)}`], data: { error: (e as Error).message } };
-        }
-        emit({ type: "tool_end", id, ms: res.ms ?? Date.now() - t, lines: res.lines });
-        responses.push({ functionResponse: { id: fc.id, name: fc.name!, response: { output: res.data } } });
+        if (!answered && !signal?.aborted) emit({ type: "answer", text: "Terminé de revisar los datos. Si necesitas más detalle, pregúntame por un indicador en particular." });
+        await logEvent(req.docId ? `Redactó el borrador de «${doc?.title}» con ${d.model()}` : `Respondió una consulta con ${d.model()}`, "Agente de Indicadores");
+        return;
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        lastErr = e;
+        // Si ya se mostró algo en el panel no se reinicia con otro proveedor: pasa al plan B
+        if (seq > 0 || filled.size) throw e;
       }
-      contents.push({ role: "user", parts: responses });
     }
-    if (!answered) emit({ type: "answer", text: "Terminé de revisar los datos. Si necesitas más detalle, pregúntame por un indicador en particular." });
-    await logEvent(req.docId ? `Redactó el borrador de «${doc?.title}» con ${model}` : `Respondió una consulta con ${model}`, "Agente de Indicadores");
+    throw lastErr;
   } catch (e) {
     if (signal?.aborted) return;
     // Plan B: guion de demostración, avisando que no hay modelo disponible
     const msg = (e as Error).message ?? "";
-    const why = /429|quota|RESOURCE_EXHAUSTED/i.test(msg) ? "se agotó la cuota gratuita de Gemini" : /503|UNAVAILABLE|overloaded/i.test(msg) ? "Gemini está saturado" : "no se pudo contactar a Gemini";
+    const status = (e as { status?: number }).status;
+    const why = status === 429 || status === 402 || /429|quota|RESOURCE_EXHAUSTED|credit/i.test(msg) ? "se agotó la cuota o los créditos del modelo" : status === 529 || /503|UNAVAILABLE|overloaded/i.test(msg) ? "el modelo está saturado" : "no se pudo contactar al modelo";
     const script = scriptFor(req);
     if (!script.length) {
       emit({ type: "notice", text: `No puedo redactar esta plantilla ahora: ${why}.` });
