@@ -5,10 +5,11 @@ import type { AgentEvent, ToolCall } from "@/lib/agent/events";
 import { DEMO_PROMPT, DEMO_SCRIPT, DOC_SCRIPTS, quickScript } from "@/lib/agent/demoRun";
 import type { HistoryEntry, Organization } from "@/lib/docs/types";
 import { DEFAULT_ORG } from "@/lib/docs/templates";
+import { KPIS, MONTHS, evaluateList, type EvaluatedKpi, type KpiWithHistory } from "@/lib/indicadores/catalog";
 import { INITIAL_ACTIONS, INITIAL_LOG, type CorrectiveAction, type LogEntry } from "@/lib/agent/demoData";
 
-export type ViewId = "resumen" | "indicadores" | "acciones" | "documentos" | "informe" | "acerca";
-const VIEWS: ViewId[] = ["resumen", "indicadores", "acciones", "documentos", "informe", "acerca"];
+export type ViewId = "resumen" | "indicadores" | "acciones" | "documentos" | "informe" | "organizacion" | "acerca";
+const VIEWS: ViewId[] = ["resumen", "indicadores", "acciones", "documentos", "informe", "organizacion", "acerca"];
 
 /** Un elemento de la conversación, en el orden en que llegó */
 export type ChatItem =
@@ -49,7 +50,12 @@ interface AgentState {
   activeSection: string | null;
   reportStatus: ReportStatus;
   org: Organization;
-  setOrg: (o: Organization) => void;
+  setOrg: (o: Organization) => Promise<"pims" | "local">;
+  /** Indicadores: de la base del PIMS si hay conexión, si no del catálogo de demostración */
+  kpis: EvaluatedKpi[];
+  months: string[];
+  dataSource: { source: "pims" | "demo" | "cargando"; ms?: number; computedAt?: string; error?: string };
+  refreshKpis: () => Promise<void>;
   actions: CorrectiveAction[];
   decideAction: (id: string, approve: boolean) => void;
   selectedAction: string;
@@ -60,6 +66,7 @@ interface AgentState {
   evidenceOpen: string | null;
   openEvidence: (key: string | null) => void;
   toast: string | null;
+  notify: (msg: string) => void;
 }
 
 const Ctx = createContext<AgentState | null>(null);
@@ -77,6 +84,25 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
   const [writingDoc, setWritingDoc] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [org, setOrgState] = useState<Organization>(DEFAULT_ORG);
+  const [kpiData, setKpiData] = useState<{ kpis: EvaluatedKpi[]; months: string[]; meta: AgentState["dataSource"] }>(() => ({
+    kpis: evaluateList(KPIS),
+    months: MONTHS,
+    meta: { source: "cargando" },
+  }));
+
+  const refreshKpis = useCallback(async () => {
+    try {
+      const r = await fetch("/api/indicadores", { cache: "no-store" });
+      const d: { source: "pims" | "demo"; kpis: KpiWithHistory[]; months: string[]; ms?: number; computedAt: string; error?: string } = await r.json();
+      setKpiData({ kpis: evaluateList(d.kpis), months: d.months, meta: { source: d.source, ms: d.ms, computedAt: d.computedAt, error: d.error } });
+    } catch (e) {
+      setKpiData((k) => ({ ...k, meta: { source: "demo", error: (e as Error).message } }));
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshKpis();
+  }, [refreshKpis]);
   const [actions, setActions] = useState<CorrectiveAction[]>(INITIAL_ACTIONS);
   const [selectedAction, setSelectedAction] = useState(INITIAL_ACTIONS[0].id);
   const [log, setLog] = useState<LogEntry[]>(INITIAL_LOG);
@@ -159,21 +185,34 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
     [patchDoc],
   );
 
-  const setOrg = useCallback(
-    (o: Organization) => {
-      setOrgState(o);
-      try {
-        localStorage.setItem("organizacion", JSON.stringify(o));
-      } catch {}
-    },
-    [],
-  );
+  /** Guarda en app.organizacion (y en el navegador como respaldo). Devuelve dónde quedó guardado. */
+  const setOrg = useCallback(async (o: Organization): Promise<"pims" | "local"> => {
+    setOrgState(o);
+    try {
+      localStorage.setItem("organizacion", JSON.stringify(o));
+    } catch {}
+    try {
+      const r = await fetch("/api/organizacion", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(o) });
+      const d = await r.json();
+      return d.ok ? "pims" : "local";
+    } catch {
+      return "local";
+    }
+  }, []);
 
   useEffect(() => {
+    let local: Organization | null = null;
     try {
       const saved = localStorage.getItem("organizacion");
-      if (saved) setOrgState({ ...DEFAULT_ORG, ...JSON.parse(saved) });
+      if (saved) local = { ...DEFAULT_ORG, ...JSON.parse(saved) };
     } catch {}
+    if (local) setOrgState(local);
+    fetch("/api/organizacion")
+      .then((r) => r.json())
+      .then((d: { org: Organization | null }) => {
+        if (d.org) setOrgState({ ...DEFAULT_ORG, ...d.org, roles: { ...DEFAULT_ORG.roles, ...d.org.roles }, people: { ...DEFAULT_ORG.people, ...d.org.people } });
+      })
+      .catch(() => {});
   }, []);
 
   const saveSnapshot = useCallback(() => {
@@ -311,6 +350,10 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         reportStatus: doc(REPORT_ID).status,
         org,
         setOrg,
+        kpis: kpiData.kpis,
+        months: kpiData.months,
+        dataSource: kpiData.meta,
+        refreshKpis,
         actions,
         decideAction,
         selectedAction,
@@ -321,6 +364,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         evidenceOpen,
         openEvidence,
         toast,
+        notify,
       }}
     >
       {children}

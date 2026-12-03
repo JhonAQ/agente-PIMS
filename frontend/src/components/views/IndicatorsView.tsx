@@ -3,12 +3,10 @@
 import { useState } from "react";
 import { Camera, ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { useAgent } from "@/components/agent/AgentProvider";
-import { DOMAINS, MONTHS, evaluateAll, formatKpi, formatNum, type EvaluatedKpi, type KpiState } from "@/lib/indicadores/catalog";
+import { DOMAINS, formatKpi, formatNum, type EvaluatedKpi, type KpiState } from "@/lib/indicadores/catalog";
 import { Button, ConfirmDialog, PageHeader, Sparkline, StatePill, STATE_META } from "@/components/ui/primitives";
 
-const KPIS = evaluateAll();
 const ORDER: KpiState[] = ["crit", "warn", "ok"];
-const PREV = MONTHS[MONTHS.length - 2].toLowerCase();
 
 function Delta({ k }: { k: EvaluatedKpi }) {
   const d = k.value - k.prev;
@@ -25,7 +23,8 @@ function Delta({ k }: { k: EvaluatedKpi }) {
 }
 
 export function IndicatorsView() {
-  const { openEvidence, saveSnapshot } = useAgent();
+  const { openEvidence, saveSnapshot, kpis: KPIS, months } = useAgent();
+  const PREV = months[months.length - 2]?.toLowerCase() ?? "mes anterior";
   const [filter, setFilter] = useState<KpiState | "all">("all");
   const [confirm, setConfirm] = useState(false);
   const visible = KPIS.filter((k) => filter === "all" || k.state === filter);

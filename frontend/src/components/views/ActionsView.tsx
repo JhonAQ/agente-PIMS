@@ -4,10 +4,9 @@ import React, { useState } from "react";
 import { Check, FileText, TrendingUp, ArrowRight } from "lucide-react";
 import { useAgent } from "@/components/agent/AgentProvider";
 import { ACTION_STATUS, type ActionStatus, type CorrectiveAction } from "@/lib/agent/demoData";
-import { evaluateAll, formatKpi } from "@/lib/indicadores/catalog";
+import { formatKpi } from "@/lib/indicadores/catalog";
 import { Button, PageHeader, StatePill, Tag } from "@/components/ui/primitives";
 
-const KPIS = evaluateAll();
 const GROUPS: { status: ActionStatus; label: string }[] = [
   { status: "propuesta", label: "Por aprobar" },
   { status: "en_curso", label: "En curso" },
@@ -43,7 +42,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Detail({ a }: { a: CorrectiveAction }) {
-  const { decideAction, openEvidence, openDoc } = useAgent();
+  const { decideAction, openEvidence, openDoc, kpis: KPIS } = useAgent();
   const [needed, setNeeded] = useState(true);
   const k = KPIS.find((x) => x.key === a.kpi);
   const pending = a.status === "propuesta";

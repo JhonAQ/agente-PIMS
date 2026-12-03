@@ -3,35 +3,15 @@
 import { useEffect } from "react";
 import { X, ShieldCheck, Sparkles } from "lucide-react";
 import { useAgent } from "@/components/agent/AgentProvider";
-import { MONTHS, evaluateAll, formatKpi } from "@/lib/indicadores/catalog";
+import { formatKpi } from "@/lib/indicadores/catalog";
+import { KPI_SQL } from "@/lib/indicadores/sql";
 import { Button, StatePill, TrendChart } from "@/components/ui/primitives";
 
-const SQL: Record<string, { query: string; result: string }> = {
-  consent_active_rate: {
-    query: `SELECT count(*) FILTER (WHERE c.status = 'A') * 100.0
-       / NULLIF(count(*), 0)            AS consent_active_rate,
-       count(*)                          AS total,
-       count(*) FILTER (WHERE c.status <> 'A') AS vencidos
-FROM   demo.core_consent c
-WHERE  c.is_deleted = false;`,
-    result: "consent_active_rate = 71.8 · total = 412 · vencidos = 116",
-  },
-  compliance_global: {
-    query: `SELECT round(avg(compliance), 1) AS compliance_global
-FROM (
-  SELECT compliance FROM demo.core_gaprequirement      WHERE is_deleted = false
-  UNION ALL
-  SELECT compliance FROM demo.core_gapannexaassessment WHERE is_deleted = false
-                                                          AND is_applicable
-) t;`,
-    result: "compliance_global = 63.4 · 69 requisitos + 118 controles aplicables",
-  },
-};
-
-const ALL = evaluateAll();
+/** Quita la sangría común para mostrar la consulta */
+const dedent = (sql: string) => sql.split("\n").map((l) => l.trim()).join("\n       ");
 
 export function EvidenceDrawer() {
-  const { evidenceOpen, openEvidence, run } = useAgent();
+  const { evidenceOpen, openEvidence, run, kpis: ALL, months, dataSource } = useAgent();
 
   useEffect(() => {
     if (!evidenceOpen) return;
@@ -43,10 +23,12 @@ export function EvidenceDrawer() {
   if (!evidenceOpen) return null;
   const k = ALL.find((x) => x.key === evidenceOpen);
   if (!k) return null;
-  const sql = SQL[k.key] ?? {
-    query: `-- ${k.name}\nSELECT ...\nFROM   demo.${k.source.split(" ")[0]}\nWHERE  is_deleted = false;`,
+  const def = KPI_SQL[k.key];
+  const sql = {
+    query: `-- ${def.explain}\nSELECT round((\n       ${dedent(def.sql)}\n       )::numeric, ${def.decimals}) AS ${k.key};`,
     result: `${k.key} = ${k.value}`,
   };
+  const when = dataSource.computedAt ? new Date(dataSource.computedAt).toLocaleString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).replace(",", "") : "";
   const fmt = (v: number) => formatKpi(v, k.unit);
 
   return (
@@ -82,7 +64,7 @@ export function EvidenceDrawer() {
 
           <section className="space-y-2">
             <h3 className="text-[13px] font-semibold">Últimos 6 meses</h3>
-            <TrendChart values={k.history} labels={MONTHS} target={k.target} warning={k.warning} format={fmt} lowerIsBetter={k.lowerIsBetter} />
+            <TrendChart values={k.history} labels={months} target={k.target} warning={k.warning} format={fmt} lowerIsBetter={k.lowerIsBetter} />
           </section>
 
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]">
@@ -95,7 +77,7 @@ export function EvidenceDrawer() {
           <section className="space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="text-[13px] font-semibold">Evidencia: consulta de solo lectura</h3>
-              <span className="text-[11px] text-faint">02/12/2026 10:14 · 88 ms</span>
+              <span className="text-[11px] text-faint">{dataSource.source === "pims" ? `rol agente_ro · ${when}${dataSource.ms ? ` · ${dataSource.ms} ms (los 20)` : ""}` : "sin conexión: valor de demostración"}</span>
             </div>
             <pre className="overflow-x-auto rounded-lg border border-line bg-code p-3.5 font-mono text-[11.5px] leading-relaxed text-ink">{sql.query}</pre>
             <div className="rounded-lg bg-subtle px-3 py-2 font-mono text-[11.5px] text-dim">→ {sql.result}</div>

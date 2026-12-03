@@ -77,6 +77,17 @@ export function formatKpi(value: number, unit: KpiUnit): string {
   return s;
 }
 
+export type KpiWithHistory = KpiDef & { history: number[] };
+
+/** Evalúa una lista de indicadores (del catálogo o de la base del PIMS) */
+export function evaluateList(list: KpiWithHistory[]) {
+  return list.map((k) => {
+    const value = k.history[k.history.length - 1];
+    const prev = k.history[k.history.length - 2];
+    return { ...k, value, prev, state: kpiState(k, value), prevState: kpiState(k, prev) };
+  });
+}
+
 export function evaluateAll() {
   return KPIS.map((k) => {
     const value = k.history[k.history.length - 1];

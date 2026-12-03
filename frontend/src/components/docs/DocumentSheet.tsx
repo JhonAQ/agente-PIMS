@@ -203,7 +203,7 @@ function Footer({ def, meta, n, total }: { def: DocDef; meta: DocMeta; n: number
   );
 }
 
-function Cover({ def, meta, org }: { def: DocDef; meta: DocMeta; org: Organization }) {
+export function Cover({ def, meta, org }: { def: DocDef; meta: DocMeta; org: Organization }) {
   return (
     <div className="sheet-body" style={{ top: 250 }}>
       <div className="text-center" style={{ fontSize: 12 }}>

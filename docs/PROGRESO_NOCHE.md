@@ -28,9 +28,9 @@ Siguiente: APIs (indicadores, organización, acciones, documentos), pantalla Org
 
 ## Fase 2: organización
 - [x] Esquema app y tabla app.organizacion en Supabase
-- [ ] Pantalla Organización (logo, codificación, cargos)
-- [ ] Documentos usan los datos de la organización
-- [ ] Commit de la fase 2
+- [x] Pantalla Organización (logo, codificación, cargos)
+- [x] Documentos usan los datos de la organización
+- [x] Commit de la fase 2
 
 ## Fase 3: subir plantillas
 - [ ] Tabla app.plantilla y API de subida (.docx → nuestro modelo)

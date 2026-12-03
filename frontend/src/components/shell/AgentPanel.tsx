@@ -25,7 +25,8 @@ const SUGGESTIONS: Record<ViewId, string[]> = {
   indicadores: ["¿Qué indicador empeoró más este mes?", "¿Llegaremos a la meta de consentimientos en marzo?", "Simula: 40 personas más capacitadas"],
   acciones: ["¿Qué acción correctiva vence primero?", "¿La MC-2026-011 está funcionando?"],
   documentos: ["Prepara la revisión por la dirección de diciembre", "Rellena la sección 4.1 de la Política de seguridad"],
-  informe: ["Haz la sección 4 más corta", "Agrega los resultados de auditoría a la sección 3"],
+  informe: ["Resume la sección 3.4 en tres líneas", "¿Qué decisiones le pido al Consejo Universitario?"],
+  organizacion: ["¿Dónde se usan estos datos?", "¿Qué código tendrá el informe de diciembre?"],
   acerca: ["¿Qué datos personales ves?", "¿Qué no puedes hacer sin aprobación?"],
 };
 

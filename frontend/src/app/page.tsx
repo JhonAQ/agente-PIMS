@@ -12,6 +12,7 @@ import { ActionsView } from "@/components/views/ActionsView";
 import { DocumentsView } from "@/components/views/DocumentsView";
 import { ReportView } from "@/components/views/ReportView";
 import { AboutView } from "@/components/views/AboutView";
+import { OrganizationView } from "@/components/views/OrganizationView";
 
 function Toast() {
   const { toast } = useAgent();
@@ -36,6 +37,7 @@ function Workspace() {
           {view === "acciones" && <ActionsView />}
           {view === "documentos" && <DocumentsView />}
           {view === "informe" && <ReportView />}
+          {view === "organizacion" && <OrganizationView />}
           {view === "acerca" && <AboutView />}
         </main>
       </div>

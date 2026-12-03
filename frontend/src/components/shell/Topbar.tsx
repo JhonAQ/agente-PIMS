@@ -10,6 +10,7 @@ const TITLES: Record<ViewId, string> = {
   acciones: "Acciones correctivas",
   documentos: "Documentos",
   informe: "Documentos",
+  organizacion: "Organización",
   acerca: "Acerca del agente",
 };
 

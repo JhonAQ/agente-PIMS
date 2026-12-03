@@ -1,14 +1,14 @@
 "use client";
 
 import React from "react";
-import { LayoutDashboard, Gauge, ListChecks, FileText, Info } from "lucide-react";
+import { LayoutDashboard, Gauge, ListChecks, FileText, Info, Building2 } from "lucide-react";
 import { useAgent, type ViewId } from "@/components/agent/AgentProvider";
 import { ThemeToggle } from "@/components/ui/primitives";
 
 type Item = { id: ViewId; label: string; icon: React.ElementType; count?: number; also?: ViewId[] };
 
 export function Sidebar() {
-  const { view, setView, actions } = useAgent();
+  const { view, setView, actions, dataSource } = useAgent();
   const toApprove = actions.filter((a) => a.status === "propuesta").length;
 
   const items: Item[] = [
@@ -60,10 +60,15 @@ export function Sidebar() {
       </nav>
 
       <div className="mt-auto hidden space-y-1 lg:block">
+        <NavButton it={{ id: "organizacion", label: "Organización", icon: Building2 }} />
         <NavButton it={{ id: "acerca", label: "Acerca del agente", icon: Info }} />
         <div className="flex items-center justify-between border-t border-line px-2.5 pt-3">
-          <span className="flex items-center gap-1.5 text-[12px] text-faint">
-            <span className="dot text-warn" /> Datos de demostración
+          <span
+            className="flex items-center gap-1.5 text-[12px] text-faint"
+            title={dataSource.source === "pims" ? `Base del PIMS en Supabase · rol de solo lectura agente_ro${dataSource.ms ? ` · ${dataSource.ms} ms` : ""}` : dataSource.error ?? ""}
+          >
+            <span className={`dot ${dataSource.source === "pims" ? "text-ok" : dataSource.source === "cargando" ? "dot-pulse text-faint" : "text-warn"}`} />
+            {dataSource.source === "pims" ? "Conectado al PIMS" : dataSource.source === "cargando" ? "Conectando…" : "Datos de demostración"}
           </span>
           <ThemeToggle />
         </div>

@@ -7,10 +7,8 @@ import { DocumentPages } from "@/components/docs/DocumentSheet";
 import { buildDoc } from "@/lib/docs/templates";
 import { buildMeta } from "@/lib/docs/meta";
 import { exportDocx } from "@/lib/docs/exportDocx";
-import { evaluateAll } from "@/lib/indicadores/catalog";
 import { Button, ConfirmDialog } from "@/components/ui/primitives";
 
-const KPIS = evaluateAll();
 
 function ExportMenu({ onPdf, onDocx, disabled }: { onPdf: () => void; onDocx: () => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -50,14 +48,14 @@ function ExportMenu({ onPdf, onDocx, disabled }: { onPdf: () => void; onDocx: ()
 }
 
 export function ReportView() {
-  const { openDocId, doc, actions, org, status, writingDoc, activeSection, setView, prepareDoc, publishDoc, editSection, openEvidence, openAction } = useAgent();
+  const { kpis: KPIS, openDocId, doc, actions, org, status, writingDoc, activeSection, setView, prepareDoc, publishDoc, editSection, openEvidence, openAction } = useAgent();
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   const isForm = openDocId.startsWith("mc:");
   const record = doc(openDocId);
-  const def = useMemo(() => buildDoc(openDocId, { org, kpis: KPIS, actions }), [openDocId, org, actions]);
+  const def = useMemo(() => buildDoc(openDocId, { org, kpis: KPIS, actions }), [openDocId, org, actions, KPIS]);
 
   const action = isForm ? actions.find((a) => a.id === openDocId.slice(3)) : undefined;
   const formHistory = useMemo(

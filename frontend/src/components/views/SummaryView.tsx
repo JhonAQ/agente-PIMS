@@ -2,13 +2,9 @@
 
 import { ArrowRight, ArrowDownRight, ArrowUpRight, FileText } from "lucide-react";
 import { REPORT_ID, useAgent } from "@/components/agent/AgentProvider";
-import { evaluateAll, formatKpi, formatNum } from "@/lib/indicadores/catalog";
+import { formatKpi, formatNum } from "@/lib/indicadores/catalog";
 import { Button, Sparkline, StatePill } from "@/components/ui/primitives";
 
-const KPIS = evaluateAll();
-const byKey = (k: string) => KPIS.find((x) => x.key === k)!;
-const global = byKey("compliance_global");
-const n = (s: string) => KPIS.filter((k) => k.state === s).length;
 
 const ISSUES = [
   {
@@ -34,10 +30,14 @@ const ISSUES = [
   },
 ];
 
-const IMPROVED = ["security_failed_logins_30d", "incident_avg_resolution_days", "risk_treatment_coverage"].map(byKey);
 
 export function SummaryView() {
-  const { openEvidence, openAction, actions, prepareDoc, openDoc, reportStatus, setView } = useAgent();
+  const { openEvidence, openAction, actions, prepareDoc, openDoc, reportStatus, setView, kpis: KPIS, dataSource } = useAgent();
+  const byKey = (k: string) => KPIS.find((x) => x.key === k)!;
+  const global = byKey("compliance_global");
+  const n = (s: string) => KPIS.filter((k) => k.state === s).length;
+  const IMPROVED = ["security_failed_logins_30d", "incident_avg_resolution_days", "risk_treatment_coverage"].map(byKey);
+  const asOf = dataSource.computedAt ? new Date(dataSource.computedAt).toLocaleString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).replace(",", "") : "02/12/2026";
   const toApprove = actions.filter((a) => a.status === "propuesta").length;
   const d = global.value - global.prev;
 
@@ -45,7 +45,9 @@ export function SummaryView() {
     <div className="mx-auto w-full max-w-[1040px] px-5 py-8 sm:px-10">
       {/* Titular del mes */}
       <section className="space-y-2">
-        <div className="text-[13px] text-faint">Revisión de diciembre 2026 · datos al 02/12/2026</div>
+        <div className="text-[13px] text-faint">
+          Revisión de diciembre 2026 · {dataSource.source === "pims" ? `calculado en vivo desde la base del PIMS el ${asOf}` : dataSource.source === "cargando" ? "conectando con la base del PIMS…" : "datos de demostración (sin conexión a la base)"}
+        </div>
         <h1 className="max-w-[30ch] text-balance text-[28px] font-semibold leading-tight tracking-tight">
           El cumplimiento bajó a {formatNum(global.value)} %. Tres problemas explican casi toda la caída.
         </h1>
