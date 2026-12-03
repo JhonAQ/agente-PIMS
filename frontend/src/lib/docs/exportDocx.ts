@@ -1,3 +1,4 @@
+import { nameLines } from "./meta";
 // Exporta nuestra recreación de la plantilla a .docx (no se usa el archivo original del curso).
 // Misma estructura que la hoja en pantalla: portada con logo y tabla de control, historial de
 // modificaciones, tabla de contenido, encabezado, pie con «Página X de Y» y el cuerpo.
@@ -138,7 +139,7 @@ async function logoRun(dataUrl: string): Promise<ImageRun | null> {
     img.onerror = () => res({ w: 200, h: 80 });
     img.src = dataUrl;
   });
-  const scale = Math.min(200 / dims.w, 70 / dims.h, 1);
+  const scale = Math.min(320 / dims.w, 140 / dims.h, 1);
   return new ImageRun({ type: m[1] === "png" ? "png" : "jpg", data: bytes, transformation: { width: Math.round(dims.w * scale), height: Math.round(dims.h * scale) } });
 }
 
@@ -178,7 +179,7 @@ export async function exportDocx(def: DocDef, meta: DocMeta, org: Organization, 
     front.push(
       ...Array.from({ length: 8 }, () => para("", { after: 120 })),
       new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [logo ?? run("[logo de la organización]", { size: 18 })] }),
-      para(org.name, { align: AlignmentType.CENTER, size: 18, after: 900 }),
+      ...nameLines(org.name).map((l, i, all) => para(l, { align: AlignmentType.CENTER, size: 22, bold: true, after: i === all.length - 1 ? 800 : 0 })),
       para(def.title.toUpperCase(), { align: AlignmentType.CENTER, bold: true, size: 28, after: 400 }),
       new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },

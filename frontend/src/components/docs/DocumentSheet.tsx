@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { Database } from "lucide-react";
 import type { Block, DocDef, DocMeta, Organization } from "@/lib/docs/types";
+import { nameLines } from "@/lib/docs/meta";
 import { CHARS_PER_TICK, ROW_MS, tableSections, typingMs } from "@/lib/docs/fill";
 
 export interface SheetProps {
@@ -305,17 +306,21 @@ function Footer({ def, meta, n, total }: { def: DocDef; meta: DocMeta; n: number
 
 export function Cover({ def, meta, org }: { def: DocDef; meta: DocMeta; org: Organization }) {
   return (
-    <div className="sheet-body" style={{ top: org.logo ? 225 : 250 }}>
+    <div className="sheet-body" style={{ top: org.logo ? 190 : 250 }}>
       <div className="text-center" style={{ fontSize: 12 }}>
         {org.logo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={org.logo} alt={`Logo de ${org.shortName}`} style={{ maxHeight: 110, maxWidth: 280, margin: "0 auto 12px", objectFit: "contain" }} />
+          <img src={org.logo} alt={`Logo de ${org.shortName}`} style={{ maxHeight: 140, maxWidth: 320, margin: "0 auto 14px", objectFit: "contain" }} />
         ) : (
           <div className="doc-placeholder" style={{ marginBottom: 12 }}>
             [logo de la organización]
           </div>
         )}
-        <div>{org.name}</div>
+        <div style={{ fontSize: 14.5, fontWeight: 700, lineHeight: 1.35 }}>
+          {nameLines(org.name).map((l) => (
+            <div key={l}>{l}</div>
+          ))}
+        </div>
       </div>
       <h1 className="text-center" style={{ fontSize: 18.7, fontWeight: 700, margin: "64px 0 26px", textTransform: "uppercase" }}>
         {def.title}
