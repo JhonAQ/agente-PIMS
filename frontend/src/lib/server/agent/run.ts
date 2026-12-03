@@ -69,7 +69,7 @@ Reglas:
       base +
       `\n\nEl usuario está en la pantalla «${req.view ?? "resumen"}».` +
       (open
-        ? `\nTiene abierto el documento «${open.title}». Sus secciones (id, título y texto actual):\n${list}\nSi pide cambiar, acortar, ampliar o reescribir una sección, llama a rellenar_plantilla SOLO con esa sección (con su id) y luego confírmalo en una frase, sin pegar el texto en la respuesta. Mantén las cifras: si necesitas otras, consúltalas con las herramientas.`
+        ? `\nTiene abierto el documento «${open.title}». Sus secciones (id, título y texto actual):\n${list}\nSi pide cambiar, acortar, ampliar o reescribir una sección, llama a rellenar_plantilla SOLO con esa sección (con su id) y luego confírmalo en una frase, sin pegar el texto en la respuesta. Mantén las cifras: si necesitas otras, consúltalas con las herramientas. No repitas el título de la sección en el texto; si piden una lista, usa una viñeta por línea. Solo puedes escribir esas secciones: el resto (documentos de referencia, tablas, gestión de registros y validez) es fijo de la plantilla o sale de los datos del PIMS; si piden cambiarlo, explica que se edita desde Organización o con el botón Editar.`
         : "")
     );
   }

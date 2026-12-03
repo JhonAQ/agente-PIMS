@@ -5,7 +5,7 @@ seguir este guion. Los tiempos son acumulados.
 
 ## Antes de entrar (10 minutos antes)
 
-1. Dejar la demostración en su estado inicial: `psql "<conexión de pims_admin>" -f db/reset_demo.sql`.
+1. Dejar la demostración en su estado inicial: **Acerca del agente → Reiniciar demostración** (requiere `DEMO_RESET=true` en `.env.local`; también sirve `psql "<conexión de pims_admin>" -f db/reset_demo.sql`).
 2. Levantar la aplicación: `cd frontend && pnpm dev -p 3100`. Si la primera vez se cierra con un aviso de
    seguridad de Next.js, ejecutar el mismo comando otra vez.
 3. Abrir http://localhost:3100 y comprobar que abajo a la izquierda diga **Conectado al PIMS** (punto verde).

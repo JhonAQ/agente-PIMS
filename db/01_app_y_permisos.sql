@@ -82,6 +82,8 @@ BEGIN
 END $$;
 
 GRANT INSERT ON demo.core_dashboardsnapshot TO agente_app;
+-- Solo para el botón «Reiniciar demostración» (borra la foto del mes en curso)
+GRANT DELETE ON demo.core_dashboardsnapshot TO agente_app;
 GRANT USAGE ON SEQUENCE demo.core_dashboardsnapshot_id_seq TO agente_app;
 
 GRANT SELECT ON ALL TABLES IN SCHEMA app TO agente_ro;

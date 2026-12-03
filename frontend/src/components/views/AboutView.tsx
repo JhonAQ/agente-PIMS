@@ -1,7 +1,8 @@
 "use client";
 
-import { Eye, Gauge, Brain, PenLine, ShieldCheck } from "lucide-react";
-import { PageHeader, Tag } from "@/components/ui/primitives";
+import { useEffect, useState } from "react";
+import { Eye, Gauge, Brain, PenLine, ShieldCheck, RotateCcw } from "lucide-react";
+import { Button, ConfirmDialog, PageHeader, Tag } from "@/components/ui/primitives";
 import { useAgent } from "@/components/agent/AgentProvider";
 
 const CYCLE = [
@@ -33,6 +34,51 @@ const PEERS = [
   { g: "G7", name: "Consentimiento", rel: "lee" },
   { g: "G6", name: "Acciones correctivas", rel: "envía" },
 ];
+
+/** Botón para volver la demostración a su estado inicial (solo si DEMO_RESET=true en el servidor) */
+function ResetDemo() {
+  const { org } = useAgent();
+  const [enabled, setEnabled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    fetch("/api/demo")
+      .then((r) => r.json())
+      .then((d) => setEnabled(!!d.enabled))
+      .catch(() => {});
+  }, []);
+  if (!enabled) return null;
+  const run = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const d = await (await fetch("/api/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: `${org.people.dpo} · DPO` }) })).json();
+      if (d.ok) window.location.reload();
+      else setError("No se pudo reiniciar. Revisa la conexión con el PIMS.");
+    } catch {
+      setError("Sin conexión con el servidor.");
+    }
+    setBusy(false);
+  };
+  return (
+    <section className="space-y-2 rounded-lg border border-line px-4 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-[14px] font-semibold">Demostración</h2>
+          <p className="text-[13px] text-dim">Vuelve todo al estado inicial: medidas, documentos, bitácora, plantillas subidas y la foto del mes. La organización y los datos del PIMS no cambian.</p>
+        </div>
+        <Button variant="outline" onClick={() => setOpen(true)} disabled={busy}>
+          <RotateCcw size={15} /> {busy ? "Reiniciando…" : "Reiniciar demostración"}
+        </Button>
+      </div>
+      {error && <p className="text-[13px] text-crit-ink">{error}</p>}
+      <ConfirmDialog open={open} title="Reiniciar demostración" confirmLabel="Reiniciar" onConfirm={run} onClose={() => setOpen(false)}>
+        Se borrarán las medidas aprobadas o propuestas, los documentos redactados, la bitácora, las plantillas subidas y la foto de este mes. Afecta a todos los que usan esta base. La página se recargará.
+      </ConfirmDialog>
+    </section>
+  );
+}
 
 export function AboutView() {
   const { log } = useAgent();
@@ -124,6 +170,8 @@ export function AboutView() {
           </section>
         </div>
       </div>
+
+      <ResetDemo />
 
       <section className="space-y-3">
         <h2 className="text-[14px] font-semibold">Bitácora</h2>

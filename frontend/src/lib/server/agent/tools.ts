@@ -374,6 +374,18 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
         if (!valid.has(s.id) || !s.texto?.trim()) continue;
         // El documento no lleva markdown: se quitan las negritas y cursivas que el modelo use por costumbre
         s.texto = s.texto.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1").replace(/(^|\s)\*([^*\n]+)\*(?=\s|[.,;:]|$)/g, "$1$2");
+        // Sin el título de la sección repetido al inicio (el documento ya lo trae) y con viñetas reales
+        const title = (ctx.docSections ?? []).find((x) => x.id === s.id)?.title.replace(/^[\d.]+\s*/, "").toLowerCase() ?? "";
+        const lines = s.texto.trim().split("\n");
+        // Una primera línea corta, sin punto final, que empieza con el número de sección o con la primera palabra del título
+        const first = lines[0].trim();
+        const word = title.split(/\s+/)[0];
+        if (lines.length > 1 && first.length < 90 && !/[.:]$/.test(first) && (/^#*\s*\d+(\.\d+)*\.?\s/.test(first) || (word && first.replace(/^#+\s*/, "").toLowerCase().startsWith(word)))) lines.shift();
+        s.texto = lines
+          .map((l) => l.replace(/^(\s*)[-*]\s+/, (_, sp: string) => (sp.length >= 2 ? "      ◦ " : "• ")))
+          .join("\n")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
         ctx.emit({ type: "doc_section", docId: ctx.docId, sectionId: s.id, text: s.texto.trim() });
         done.push(s.id);
         ctx.filled?.add(s.id);
