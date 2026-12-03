@@ -305,11 +305,11 @@ function Footer({ def, meta, n, total }: { def: DocDef; meta: DocMeta; n: number
 
 export function Cover({ def, meta, org }: { def: DocDef; meta: DocMeta; org: Organization }) {
   return (
-    <div className="sheet-body" style={{ top: 250 }}>
+    <div className="sheet-body" style={{ top: org.logo ? 225 : 250 }}>
       <div className="text-center" style={{ fontSize: 12 }}>
         {org.logo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={org.logo} alt={`Logo de ${org.shortName}`} style={{ maxHeight: 90, maxWidth: 260, margin: "0 auto 10px", objectFit: "contain" }} />
+          <img src={org.logo} alt={`Logo de ${org.shortName}`} style={{ maxHeight: 110, maxWidth: 280, margin: "0 auto 12px", objectFit: "contain" }} />
         ) : (
           <div className="doc-placeholder" style={{ marginBottom: 12 }}>
             [logo de la organización]
@@ -330,9 +330,10 @@ export function Cover({ def, meta, org }: { def: DocDef; meta: DocMeta; org: Org
             ["Aprobado por:", meta.approvedBy],
             ["Nivel de confidencialidad:", org.confidentiality],
           ].map(([k, v]) => (
+            // Alto de fila como en Plantilla_en_blanco.docx (estilo en línea: no depende de recargar el CSS)
             <tr key={k}>
-              <td>{k}</td>
-              <td>{v}</td>
+              <td style={{ height: 35, padding: "5px 6px" }}>{k}</td>
+              <td style={{ height: 35, padding: "5px 6px" }}>{v}</td>
             </tr>
           ))}
         </tbody>

@@ -192,7 +192,7 @@ export async function exportDocx(def: DocDef, meta: DocMeta, org: Organization, 
         ].map(
           ([k, v]) =>
             new TableRow({
-              height: { value: 400, rule: "atLeast" },
+              height: { value: 520, rule: "atLeast" },
               children: [
                 new TableCell({ width: { size: 26, type: WidthType.PERCENTAGE }, borders: { top: B, bottom: B, left: NONE, right: B }, children: [para(k, { size: 18, after: 0 })] }),
                 new TableCell({ borders: { top: B, bottom: B, left: NONE, right: NONE }, children: [para(v, { size: 18, after: 0 })] }),
