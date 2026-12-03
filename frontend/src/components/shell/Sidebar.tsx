@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { LayoutDashboard, Gauge, ListChecks, FileText, Info, Building2 } from "lucide-react";
+import { LayoutDashboard, Gauge, ListChecks, FileText, Info, Building2, LogOut } from "lucide-react";
 import { useAgent, type ViewId } from "@/components/agent/AgentProvider";
 import { ThemeToggle } from "@/components/ui/primitives";
 
@@ -71,7 +71,20 @@ export function Sidebar() {
             <span className={`dot ${dataSource.source === "pims" ? "text-ok" : dataSource.source === "cargando" ? "dot-pulse text-faint" : "text-warn"}`} />
             {dataSource.source === "pims" ? "Conectado al PIMS" : dataSource.source === "cargando" ? "Conectando…" : "Datos de demostración"}
           </span>
-          <ThemeToggle />
+          <span className="flex items-center gap-1">
+            <button
+              onClick={async () => {
+                await fetch("/api/logout", { method: "POST" }).catch(() => null);
+                window.location.replace("/login");
+              }}
+              className="rounded-md p-1.5 text-faint hover:bg-subtle hover:text-ink"
+              title="Cerrar sesión"
+              aria-label="Cerrar sesión"
+            >
+              <LogOut size={15} />
+            </button>
+            <ThemeToggle />
+          </span>
         </div>
       </div>
     </aside>

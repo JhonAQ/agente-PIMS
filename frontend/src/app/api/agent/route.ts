@@ -1,7 +1,7 @@
 import { runAgent, type AgentRequest } from "@/lib/server/agent/run";
 import type { AgentEvent } from "@/lib/agent/events";
 
-export const maxDuration = 120;
+export const maxDuration = 300; // el informe completo tarda unos 2 minutos
 
 // Transmite la ejecución del agente como Server-Sent Events con el contrato de lib/agent/events.ts
 export async function POST(req: Request) {
