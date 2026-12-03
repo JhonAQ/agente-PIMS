@@ -48,14 +48,14 @@ function ExportMenu({ onPdf, onDocx, disabled }: { onPdf: () => void; onDocx: ()
 }
 
 export function ReportView() {
-  const { kpis: KPIS, openDocId, doc, actions, org, status, writingDoc, activeSection, setView, prepareDoc, publishDoc, editSection, openEvidence, openAction } = useAgent();
+  const { kpis: KPIS, openDocId, doc, actions, org, templates, status, writingDoc, activeSection, setView, prepareDoc, publishDoc, editSection, openEvidence, openAction } = useAgent();
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   const isForm = openDocId.startsWith("mc:");
   const record = doc(openDocId);
-  const def = useMemo(() => buildDoc(openDocId, { org, kpis: KPIS, actions }), [openDocId, org, actions, KPIS]);
+  const def = useMemo(() => buildDoc(openDocId, { org, kpis: KPIS, actions, templates }), [openDocId, org, actions, KPIS, templates]);
 
   const action = isForm ? actions.find((a) => a.id === openDocId.slice(3)) : undefined;
   const formHistory = useMemo(
@@ -134,7 +134,7 @@ export function ReportView() {
             {isForm && action ? ` · ${action.id}` : ""}
           </h1>
           <p className="text-[13.5px] text-dim">
-            Cláusula {def.clause} · recreación de {def.template} · {meta.code} ·{" "}
+            {def.clause ? `Cláusula ${def.clause} · recreación de ${def.template}` : `Plantilla subida (${def.template})`} · {meta.code} ·{" "}
             <span className={writing ? "text-ai" : docStatus === "publicado" ? "text-ok-ink" : ""}>{stateText}</span>
           </p>
         </div>

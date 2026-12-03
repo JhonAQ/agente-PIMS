@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { ImagePlus, RotateCcw, Trash2 } from "lucide-react";
 import { useAgent } from "@/components/agent/AgentProvider";
 import { Cover } from "@/components/docs/DocumentSheet";
@@ -65,7 +65,12 @@ export function OrganizationView() {
   const [logoError, setLogoError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => setDraft(org), [org]);
+  // Si la organización cambia (por ejemplo, al cargarse de la base), el borrador se reinicia
+  const [base, setBase] = useState(org);
+  if (base !== org) {
+    setBase(org);
+    setDraft(org);
+  }
   const dirty = JSON.stringify(draft) !== JSON.stringify(org);
 
   const set = <K extends keyof Organization>(k: K, v: Organization[K]) => setDraft((d) => ({ ...d, [k]: v }));

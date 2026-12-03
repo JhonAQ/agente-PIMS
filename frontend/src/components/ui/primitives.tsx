@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { CircleCheck, TriangleAlert, OctagonAlert, Moon, Sun } from "lucide-react";
 import type { KpiState } from "@/lib/indicadores/catalog";
 
@@ -216,16 +216,20 @@ export function PageHeader({ title, desc, right }: { title: string; desc?: React
   );
 }
 
+function subscribeTheme(cb: () => void) {
+  const mo = new MutationObserver(cb);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => mo.disconnect();
+}
+
 export function ThemeToggle() {
-  const [dark, setDark] = useState(false);
-  useEffect(() => setDark(document.documentElement.classList.contains("dark")), []);
+  const dark = useSyncExternalStore(subscribeTheme, () => document.documentElement.classList.contains("dark"), () => false);
   const toggle = () => {
     const next = !dark;
     document.documentElement.classList.toggle("dark", next);
     try {
       localStorage.setItem("tema", next ? "oscuro" : "claro");
     } catch {}
-    setDark(next);
   };
   return (
     <button

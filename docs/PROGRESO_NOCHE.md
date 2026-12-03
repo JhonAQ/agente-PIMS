@@ -32,9 +32,9 @@ Falta: fase 3 (subir plantillas) y fase 5 (verificación, pulido, docs).
 - [x] Commit de la fase 2
 
 ## Fase 3: subir plantillas
-- [ ] Tabla app.plantilla y API de subida (.docx → nuestro modelo)
-- [ ] Interfaz de subida con vista previa
-- [ ] Commit de la fase 3
+- [x] Tabla app.plantilla y API de subida (.docx → nuestro modelo)
+- [x] Interfaz de subida con vista previa
+- [x] Commit de la fase 3
 
 ## Fase 4: backend real
 - [x] Dump del PIMS cargado en Supabase (esquema demo)
@@ -44,7 +44,7 @@ Falta: fase 3 (subir plantillas) y fase 5 (verificación, pulido, docs).
 - [x] Herramientas del agente (function calling de Gemini)
 - [x] /api/agent con SSE y plan B
 - [x] Interfaz leyendo la API real
-- [ ] Commit de la fase 4
+- [x] Commit de la fase 4
 
 ## Fase 5: verificación y pulido
 - [ ] tsc, lint y build sin errores

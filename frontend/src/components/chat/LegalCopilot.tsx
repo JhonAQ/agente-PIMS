@@ -113,13 +113,11 @@ export function LegalCopilot({ unsaContext }: LegalCopilotProps) {
 
         const chunk = decoder.decode(value, { stream: true });
         assistantResponse += chunk;
+        const content = assistantResponse;
 
         setMessages((prev) => {
           const updated = [...prev];
-          updated[updated.length - 1] = {
-            role: "assistant",
-            content: assistantResponse,
-          };
+          updated[updated.length - 1] = { role: "assistant", content };
           return updated;
         });
       }

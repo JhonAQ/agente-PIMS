@@ -1,7 +1,7 @@
 import "server-only";
 import { INITIAL_ACTIONS, INITIAL_LOG, type CorrectiveAction, type LogEntry } from "@/lib/agent/demoData";
 import { appGet, appRun, logEvent } from "./app";
-import type { HistoryEntry } from "@/lib/docs/types";
+import type { DocDef, HistoryEntry } from "@/lib/docs/types";
 
 // Registros propios del agente en el esquema app: medidas correctivas, documentos y bitácora.
 
@@ -63,6 +63,42 @@ export async function saveDoc(d: DocRow): Promise<boolean> {
      ON CONFLICT (id) DO UPDATE SET estado = EXCLUDED.estado, secciones = EXCLUDED.secciones, historial = EXCLUDED.historial, actualizado_en = now()`,
     [d.id, d.estado, JSON.stringify(d.secciones), JSON.stringify(d.historial)],
   );
+}
+
+export interface TemplateRow {
+  id: string;
+  nombre: string;
+  archivo: string | null;
+  definicion: DocDef;
+  creado_en: string;
+}
+
+export async function listTemplates(): Promise<TemplateRow[]> {
+  return (await appGet<TemplateRow>("SELECT id, nombre, archivo, definicion, creado_en::text FROM app.plantilla WHERE origen = 'subida' ORDER BY creado_en DESC")) ?? [];
+}
+
+export async function getTemplate(id: string): Promise<DocDef | null> {
+  const r = await appGet<{ definicion: DocDef }>("SELECT definicion FROM app.plantilla WHERE id = $1", [id]);
+  return r?.[0]?.definicion ?? null;
+}
+
+export async function saveTemplate(def: DocDef, who: string): Promise<boolean> {
+  const ok = await appRun(
+    `INSERT INTO app.plantilla (id, nombre, clausula, origen, archivo, definicion) VALUES ($1, $2, $3, 'subida', $4, $5)
+     ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, archivo = EXCLUDED.archivo, definicion = EXCLUDED.definicion, creado_en = now()`,
+    [def.id, def.title, def.clause || null, def.template, JSON.stringify(def)],
+  );
+  if (ok) await logEvent(`Subió la plantilla «${def.title}» (${def.template}); el agente puede redactar ${def.agentSections.length} secciones`, who);
+  return ok;
+}
+
+export async function deleteTemplate(id: string, who: string): Promise<boolean> {
+  const r = await appGet<{ nombre: string }>("DELETE FROM app.plantilla WHERE id = $1 AND origen = 'subida' RETURNING nombre", [id]);
+  if (r?.length) {
+    await appRun("DELETE FROM app.documento WHERE id = $1", [id]);
+    await logEvent(`Quitó la plantilla «${r[0].nombre}»`, who);
+  }
+  return !!r?.length;
 }
 
 export async function listLog(): Promise<LogEntry[]> {

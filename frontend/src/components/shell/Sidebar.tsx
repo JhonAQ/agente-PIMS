@@ -7,8 +7,31 @@ import { ThemeToggle } from "@/components/ui/primitives";
 
 type Item = { id: ViewId; label: string; icon: React.ElementType; count?: number; also?: ViewId[] };
 
+function NavButton({ it }: { it: Item }) {
+  const { view, setView } = useAgent();
+  const active = view === it.id || !!it.also?.includes(view);
+  const Icon = it.icon;
+  return (
+    <button
+      onClick={() => setView(it.id)}
+      aria-current={active ? "page" : undefined}
+      className={`flex h-9 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 text-[14px] transition-colors ${
+        active ? "bg-subtle font-medium text-ink" : "text-dim hover:bg-subtle/70 hover:text-ink"
+      }`}
+    >
+      <Icon size={17} strokeWidth={1.8} className={active ? "text-ink" : "text-faint"} />
+      <span className="truncate">{it.label}</span>
+      {!!it.count && (
+        <span className="ml-auto text-[12px] font-medium tabular-nums text-warn-ink" aria-label={`${it.count} por aprobar`}>
+          {it.count}
+        </span>
+      )}
+    </button>
+  );
+}
+
 export function Sidebar() {
-  const { view, setView, actions, dataSource } = useAgent();
+  const { actions, dataSource } = useAgent();
   const toApprove = actions.filter((a) => a.status === "propuesta").length;
 
   const items: Item[] = [
@@ -17,28 +40,6 @@ export function Sidebar() {
     { id: "acciones", label: "Acciones correctivas", icon: ListChecks, count: toApprove },
     { id: "documentos", label: "Documentos", icon: FileText, also: ["informe"] },
   ];
-
-  const NavButton = ({ it }: { it: Item }) => {
-    const active = view === it.id || !!it.also?.includes(view);
-    const Icon = it.icon;
-    return (
-      <button
-        onClick={() => setView(it.id)}
-        aria-current={active ? "page" : undefined}
-        className={`flex h-9 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 text-[14px] transition-colors ${
-          active ? "bg-subtle font-medium text-ink" : "text-dim hover:bg-subtle/70 hover:text-ink"
-        }`}
-      >
-        <Icon size={17} strokeWidth={1.8} className={active ? "text-ink" : "text-faint"} />
-        <span className="truncate">{it.label}</span>
-        {!!it.count && (
-          <span className="ml-auto text-[12px] font-medium tabular-nums text-warn-ink" aria-label={`${it.count} por aprobar`}>
-            {it.count}
-          </span>
-        )}
-      </button>
-    );
-  };
 
   return (
     <aside className="flex w-full shrink-0 flex-col gap-5 border-b border-line bg-rail px-3 py-3 lg:h-full lg:w-[220px] lg:border-b-0 lg:border-r lg:py-4">

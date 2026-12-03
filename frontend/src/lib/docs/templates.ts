@@ -13,6 +13,8 @@ export interface DocContext {
   actions: CorrectiveAction[];
   /** Para el formulario de medida correctiva */
   action?: CorrectiveAction;
+  /** Plantillas subidas por el usuario (ya convertidas a nuestro modelo) */
+  templates?: Record<string, DocDef>;
 }
 
 export const DEFAULT_ORG: Organization = {
@@ -343,5 +345,6 @@ export function buildDoc(id: string, ctx: DocContext): DocDef | null {
     const action = ctx.actions.find((a) => a.id === id.slice(3));
     return action ? correctiveForm({ ...ctx, action }) : null;
   }
+  if (id.startsWith("tpl:")) return ctx.templates?.[id] ?? null;
   return DOC_BUILDERS[id]?.(ctx) ?? null;
 }

@@ -5,5 +5,6 @@ BEGIN;
 DELETE FROM app.medida_correctiva;
 DELETE FROM app.documento;
 DELETE FROM app.bitacora;
+DELETE FROM app.plantilla WHERE origen = 'subida';
 DELETE FROM demo.core_dashboardsnapshot WHERE month >= date_trunc('month', now())::date;
 COMMIT;

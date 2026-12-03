@@ -117,7 +117,13 @@ function ProposalCard({ actionId }: { actionId: string }) {
 }
 
 export function AgentPanel() {
-  const { chat, run, status, view, agentOpen, setAgentOpen } = useAgent();
+  const { chat, run, status, view, agentOpen, setAgentOpen, openDocId } = useAgent();
+  const suggestions =
+    view === "informe" && openDocId !== "informe-9-3"
+      ? openDocId.startsWith("mc:")
+        ? ["¿Por qué propusiste esta medida?", "¿Qué indicador debería mejorar con ella?"]
+        : ["Resume este documento en tres líneas", "¿Qué indicadores respaldan este documento?"]
+      : SUGGESTIONS[view];
   const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -160,7 +166,7 @@ export function AgentPanel() {
               Leo los indicadores del PIMS, encuentro por qué cambian y redacto los documentos para la dirección. Lo que escribo en el PIMS espera tu aprobación.
             </p>
             <div className="space-y-1.5">
-              {SUGGESTIONS[view].map((s) => (
+              {suggestions.map((s) => (
                 <button key={s} onClick={() => send(s)} className="block w-full rounded-lg border border-line px-3 py-2 text-left text-[13.5px] text-dim transition-colors hover:bg-subtle hover:text-ink">
                   {s}
                 </button>
@@ -196,7 +202,7 @@ export function AgentPanel() {
       <div className="shrink-0 border-t border-line p-3">
         {chat.length > 0 && status !== "running" && (
           <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5">
-            {SUGGESTIONS[view].slice(0, 2).map((s) => (
+            {suggestions.slice(0, 2).map((s) => (
               <button key={s} onClick={() => send(s)} className="shrink-0 rounded-full border border-line px-2.5 py-1 text-[12.5px] text-dim hover:bg-subtle hover:text-ink">
                 {s}
               </button>

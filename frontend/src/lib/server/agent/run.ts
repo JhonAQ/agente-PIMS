@@ -8,6 +8,7 @@ import { INITIAL_ACTIONS } from "@/lib/agent/demoData";
 import type { Organization } from "@/lib/docs/types";
 import { DECLARATIONS, argSummary, runTool, toolKind } from "./tools";
 import { logEvent } from "@/lib/server/app";
+import { getTemplate } from "@/lib/server/records";
 
 export interface AgentRequest {
   prompt: string;
@@ -16,6 +17,8 @@ export interface AgentRequest {
   docId?: string;
   org?: Organization;
   history?: { role: "user" | "model"; text: string }[];
+  /** Documento que el usuario tiene abierto (solo lectura, para preguntas sobre él) */
+  openDoc?: { title: string; sections: Record<string, string> };
 }
 
 const MODELS = [process.env.GEMINI_AGENT_MODEL, "gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"].filter(Boolean) as string[];
@@ -51,12 +54,20 @@ Reglas:
 - Responde en español, breve y claro, para alguien que decide. Usa **negritas** para las cifras clave. Máximo 120 palabras salvo que pidan más. Sin tablas largas.
 - Cuando propongas una medida correctiva, menciona su código y que espera aprobación.
 - Si te preguntan algo fuera del PIMS, responde que solo trabajas con los indicadores del PIMS.`;
-  if (!sections) return base + `\n\nEl usuario está en la pantalla «${req.view ?? "resumen"}».`;
+  if (!sections) {
+    const open = req.openDoc;
+    const text = open ? Object.values(open.sections).join("\n\n").slice(0, 6000) : "";
+    return (
+      base +
+      `\n\nEl usuario está en la pantalla «${req.view ?? "resumen"}».` +
+      (open ? `\nTiene abierto el documento «${open.title}». ${text ? `Texto redactado hasta ahora:\n"""\n${text}\n"""` : "Todavía no tiene secciones redactadas."}` : "")
+    );
+  }
   return (
     base +
     `
 
-MODO DOCUMENTO: estás redactando «${docTitle}» sobre la plantilla del curso. Debes:
+MODO DOCUMENTO: estás redactando «${docTitle}» sobre ${req.docId?.startsWith("tpl:") ? "una plantilla que subió el usuario. Relaciona cada sección con los indicadores del PIMS que correspondan; si una sección no tiene relación con los indicadores, redáctala de forma general y coherente con la ISO/IEC 27701 y la Ley 29733" : "la plantilla del curso"}. Debes:
 1. Consultar los datos con las herramientas (indicadores, desgloses, tendencias, cruces y medidas correctivas) antes de escribir.
 2. Llamar a rellenar_plantilla con TODAS estas secciones (id: título), en este orden. Puedes llamarla varias veces con grupos de secciones:
 ${sections.map((s) => `   - ${s.id}: ${s.title}`).join("\n")}
@@ -69,6 +80,7 @@ ${sections.map((s) => `   - ${s.id}: ${s.title}`).join("\n")}
 function scriptFor(req: AgentRequest): [number, AgentEvent][] {
   if (req.docId === "informe-9-3" || req.prompt === DEMO_PROMPT) return DEMO_SCRIPT;
   if (req.docId && DOC_SCRIPTS[req.docId]) return DOC_SCRIPTS[req.docId].script;
+  if (req.docId?.startsWith("tpl:")) return [];
   return quickScript(req.prompt);
 }
 
@@ -78,7 +90,8 @@ const clean = (t: string) => t.replace(/<\|[^>\n]*\|?>?/g, "").replace(/\n{3,}/g
 /** Ejecuta el agente y emite el contrato de eventos (el mismo que consume la interfaz) */
 export async function runAgent(req: AgentRequest, emit: (ev: AgentEvent) => void, signal?: AbortSignal) {
   const org = { ...DEFAULT_ORG, ...(req.org ?? {}) };
-  const doc = req.docId ? buildDoc(req.docId, { org, kpis: evaluateList(KPIS), actions: INITIAL_ACTIONS }) : null;
+  const tpl = req.docId?.startsWith("tpl:") ? await getTemplate(req.docId) : null;
+  const doc = req.docId ? buildDoc(req.docId, { org, kpis: evaluateList(KPIS), actions: INITIAL_ACTIONS, templates: tpl ? { [req.docId]: tpl } : {} }) : null;
   const sections = doc?.agentSections;
   const { text: prompt, masked } = maskPII(req.prompt);
   if (masked) emit({ type: "notice", text: `Se ocultaron ${masked} datos personales de tu mensaje antes de enviarlo al modelo (Anexo 05).` });
@@ -172,8 +185,14 @@ export async function runAgent(req: AgentRequest, emit: (ev: AgentEvent) => void
     // Plan B: guion de demostración, avisando que no hay modelo disponible
     const msg = (e as Error).message ?? "";
     const why = /429|quota|RESOURCE_EXHAUSTED/i.test(msg) ? "se agotó la cuota gratuita de Gemini" : /503|UNAVAILABLE|overloaded/i.test(msg) ? "Gemini está saturado" : "no se pudo contactar a Gemini";
+    const script = scriptFor(req);
+    if (!script.length) {
+      emit({ type: "notice", text: `No puedo redactar esta plantilla ahora: ${why}.` });
+      emit({ type: "answer", text: "No pude redactar la plantilla porque el modelo no está disponible. Inténtalo de nuevo en un minuto; los indicadores siguen disponibles en la pantalla." });
+      return;
+    }
     emit({ type: "notice", text: `Modo demostración: ${why}. Muestro una ejecución grabada con los mismos datos.` });
-    for (const [delay, ev] of scriptFor(req)) {
+    for (const [delay, ev] of script) {
       if (signal?.aborted) return;
       if (ev.type === "done") break;
       await new Promise((r) => setTimeout(r, Math.min(delay, 900)));

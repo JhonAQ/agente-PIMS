@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { AgentEvent, ToolCall } from "@/lib/agent/events";
 import { DEMO_PROMPT, DEMO_SCRIPT, DOC_SCRIPTS, quickScript } from "@/lib/agent/demoRun";
-import type { HistoryEntry, Organization } from "@/lib/docs/types";
+import type { DocDef, HistoryEntry, Organization } from "@/lib/docs/types";
 import { DEFAULT_ORG } from "@/lib/docs/templates";
 import { KPIS, MONTHS, evaluateList, type EvaluatedKpi, type KpiWithHistory } from "@/lib/indicadores/catalog";
 import { INITIAL_ACTIONS, INITIAL_LOG, type CorrectiveAction, type LogEntry } from "@/lib/agent/demoData";
@@ -73,6 +73,10 @@ interface AgentState {
   openEvidence: (key: string | null) => void;
   toast: string | null;
   notify: (msg: string) => void;
+  /** Plantillas subidas, convertidas a nuestro modelo de documento */
+  templates: Record<string, DocDef>;
+  addTemplate: (def: DocDef) => Promise<boolean>;
+  removeTemplate: (id: string) => Promise<void>;
 }
 
 const Ctx = createContext<AgentState | null>(null);
@@ -156,6 +160,41 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
   );
 
   const doc = useCallback((id: string) => docs[id] ?? EMPTY_DOC, [docs]);
+  const [templates, setTemplates] = useState<Record<string, DocDef>>({});
+  const templatesRef = useRef(templates);
+  templatesRef.current = templates;
+  const docName = (id: string) => DOC_NAMES[id] ?? templatesRef.current[id]?.title ?? id;
+
+  useEffect(() => {
+    fetch("/api/plantillas")
+      .then((r) => r.json())
+      .then((d: { templates: { id: string; definicion: DocDef }[] }) => setTemplates(Object.fromEntries((d.templates ?? []).map((t) => [t.id, t.definicion]))))
+      .catch(() => {});
+  }, []);
+
+  const addTemplate = useCallback(async (def: DocDef) => {
+    try {
+      const r = await (await fetch("/api/plantillas", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ def, who: `${orgRef.current.people.dpo} · DPO` }) })).json();
+      if (!r.ok) return false;
+      setTemplates((t) => ({ ...t, [def.id]: def }));
+      setDocs((all) => {
+        const { [def.id]: _old, ...rest } = all;
+        void _old;
+        return rest;
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const removeTemplate = useCallback(async (id: string) => {
+    await fetch(`/api/plantillas?id=${encodeURIComponent(id)}&quien=${encodeURIComponent(`${orgRef.current.people.dpo} · DPO`)}`, { method: "DELETE" }).catch(() => {});
+    setTemplates(({ [id]: _gone, ...rest }) => {
+      void _gone;
+      return rest;
+    });
+  }, []);
   // Documentos con cambios por guardar en app.documento (y el evento para la bitácora)
   const dirtyDocs = useRef(new Map<string, string | undefined>());
   const patchDoc = useCallback((id: string, f: (d: DocRecord) => DocRecord, evento?: string) => {
@@ -178,8 +217,8 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         ...d,
         status: "publicado",
         history: [...d.history, { date: today(), version: "1.0", author: `${o.people.dpo} (${o.roles.dpo})`, description: "Revisado y aprobado; publicado en el módulo Documentos del PIMS" }],
-      }), `Publicó «${DOC_NAMES[id] ?? id}» (versión 1.0) en el módulo Documentos`);
-      addLog(`Publicó «${DOC_NAMES[id] ?? id}» en el módulo Documentos`, `${o.people.dpo} · DPO`);
+      }), `Publicó «${docName(id)}» (versión 1.0) en el módulo Documentos`);
+      addLog(`Publicó «${docName(id)}» en el módulo Documentos`, `${o.people.dpo} · DPO`);
       notify("Documento publicado en el módulo Documentos del PIMS (versión 1.0).");
     },
     [addLog, notify, patchDoc],
@@ -338,6 +377,10 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const abortRef = useRef<AbortController | null>(null);
+  const docsRef = useRef(docs);
+  docsRef.current = docs;
+  const openDocRef = useRef(openDocId);
+  openDocRef.current = openDocId;
   const chatRef = useRef(chat);
   chatRef.current = chat;
   const viewRef = useRef(view);
@@ -386,7 +429,18 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         const res = await fetch("/api/agent", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt: text, view: viewRef.current, docId: docId ?? undefined, org: orgRef.current, history }),
+          body: JSON.stringify({
+            prompt: text,
+            view: viewRef.current,
+            docId: docId ?? undefined,
+            org: orgRef.current,
+            history,
+            // Documento abierto en pantalla, para preguntas como «resume este documento»
+            openDoc:
+              !docId && viewRef.current === "informe" && !openDocRef.current.startsWith("mc:")
+                ? { title: docName(openDocRef.current), sections: docsRef.current[openDocRef.current]?.sections ?? {} }
+                : undefined,
+          }),
           signal: ctrl.signal,
         });
         if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
@@ -423,7 +477,9 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
     (id: string) => {
       if (id === REPORT_ID) return void start(DEMO_PROMPT, REPORT_ID, DEMO_SCRIPT);
       const d = DOC_SCRIPTS[id];
-      if (d) void start(d.prompt, id, d.script);
+      if (d) return void start(d.prompt, id, d.script);
+      const t = templatesRef.current[id];
+      if (t) void start(`Redacta «${t.title}» con los datos del PIMS: ${t.agentSections.length} secciones de la plantilla que subí.`, id, []);
     },
     [start],
   );
@@ -488,6 +544,9 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         openEvidence,
         toast,
         notify,
+        templates,
+        addTemplate,
+        removeTemplate,
       }}
     >
       {children}

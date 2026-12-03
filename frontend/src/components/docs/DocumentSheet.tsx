@@ -4,7 +4,7 @@
 // historial de modificaciones, tabla de contenido, encabezado y pie con «Página X de Y».
 // La paginación es real: se mide cada bloque y se reparte en hojas. La misma salida se imprime a PDF.
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Database } from "lucide-react";
 import type { Block, DocDef, DocMeta, Organization } from "@/lib/docs/types";
@@ -30,23 +30,40 @@ const DIM = {
   landscape: { w: 1123, h: 794, body: 794 - 76 - 76 },
 };
 
+const noop = () => () => {};
+const isClient = () => true;
+const isServer = () => false;
+
 /** Revela el texto poco a poco cuando la sección se está escribiendo */
 function TypeText({ text, live }: { text: string; live: boolean }) {
-  const [n, setN] = useState(live ? 0 : text.length);
+  const [shown, setN] = useState(live ? 0 : text.length);
+  const [prev, setPrev] = useState(text);
+  if (prev !== text) {
+    setPrev(text);
+    setN(live ? 0 : text.length);
+  }
+  const n = live ? shown : text.length;
   useEffect(() => {
-    if (!live) {
-      setN(text.length);
-      return;
-    }
-    setN(0);
+    if (!live) return;
     const id = setInterval(() => setN((v) => (v >= text.length ? (clearInterval(id), v) : Math.min(text.length, v + 4))), 16);
     return () => clearInterval(id);
   }, [text, live]);
   return <span className={live && n < text.length ? "caret" : ""}>{text.slice(0, n)}</span>;
 }
 
-/** Reemplaza marcadores {validez} del texto de la plantilla */
-const fill = (text: string, meta: DocMeta) => text.replaceAll("{validez}", meta.validUntil);
+/** Reemplaza los marcadores de la plantilla ({validez} y los [campos] del curso) con los datos de la organización */
+export function fillText(text: string, meta: DocMeta, org: Organization) {
+  const map: Record<string, string> = {
+    "nombre de la organización": org.name,
+    "alta dirección": org.roles.topManagement,
+    cargo: org.roles.dpo,
+    fecha: meta.validUntil,
+    nombre: org.people.dpo,
+    "nivel de confidencialidad": org.confidentiality,
+    versión: meta.version,
+  };
+  return text.replaceAll("{validez}", meta.validUntil).replace(/\[([^\]]+)\]/g, (m, k: string) => map[k.toLowerCase()] ?? m);
+}
 
 function BlockView({ b, p, measuring }: { b: Block; p: SheetProps; measuring?: boolean }) {
   switch (b.t) {
@@ -65,12 +82,12 @@ function BlockView({ b, p, measuring }: { b: Block; p: SheetProps; measuring?: b
         </h3>
       );
     case "p":
-      return <p className="doc-p">{fill(b.text, p.meta)}</p>;
+      return <p className="doc-p">{fillText(b.text, p.meta, p.org)}</p>;
     case "ul":
       return (
         <ul className="doc-ul">
           {b.items.map((it, i) => (
-            <li key={i}>{it}</li>
+            <li key={i}>{fillText(it, p.meta, p.org)}</li>
           ))}
         </ul>
       );
@@ -318,8 +335,7 @@ export function DocumentSheet(p: SheetProps) {
   const measureRef = useRef<HTMLDivElement>(null);
   const [ownHeights, setHeights] = useState<number[]>([]);
   const heights = p.heights ?? ownHeights;
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(noop, isClient, isServer);
   const { onHeights } = p;
   useEffect(() => {
     if (!p.printing) onHeights?.(ownHeights);
@@ -422,8 +438,7 @@ export function DocumentPages(props: SheetProps & { printKey?: number }) {
     return () => ro.disconnect();
   }, [pageW]);
 
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(noop, isClient, isServer);
   const [heights, setHeights] = useState<number[]>([]);
 
   return (
