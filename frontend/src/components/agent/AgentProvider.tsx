@@ -17,7 +17,8 @@ export type ChatItem =
   | { kind: "thinking"; lines: string[]; done: boolean; startedAt: number; endedAt?: number }
   | { kind: "tool"; call: ToolCall }
   | { kind: "proposal"; actionId: string }
-  | { kind: "answer"; text: string };
+  | { kind: "answer"; text: string }
+  | { kind: "notice"; text: string };
 
 type RunStatus = "idle" | "running" | "done";
 export type ReportStatus = "vacio" | "borrador" | "publicado";
@@ -29,6 +30,11 @@ export interface DocRecord {
 }
 const EMPTY_DOC: DocRecord = { sections: {}, status: "vacio", history: [] };
 export const REPORT_ID = "informe-9-3";
+const DOC_NAMES: Record<string, string> = {
+  "informe-9-3": "Informe de revisión por la dirección",
+  "politica-4-1": "Política de seguridad de la información",
+  "plan-capacitacion": "Plan de capacitación y concienciación",
+};
 const today = () => new Date().toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric" });
 
 interface AgentState {
@@ -139,14 +145,23 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
   const decideAction = useCallback(
     (id: string, approve: boolean) => {
       setActions((a) => a.map((x) => (x.id === id ? { ...x, status: approve ? "en_curso" : "rechazada" } : x)));
-      addLog(`${approve ? "Aprobó" : "Rechazó"} la medida correctiva ${id}`);
-      notify(approve ? `${id} aprobada y registrada en el PIMS. Se avisó a Acciones Correctivas (G6).` : `${id} rechazada.`);
+      const who = `${orgRef.current.people.dpo} · DPO`;
+      addLog(`${approve ? "Aprobó" : "Rechazó"} la medida correctiva ${id}`, who);
+      fetch("/api/acciones", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, approve, who }) })
+        .then((r) => r.json())
+        .then((d) => notify(approve ? `${id} aprobada y registrada${d.ok ? " en el PIMS" : ""}. Se avisó a Acciones Correctivas (G6).` : `${id} rechazada.`))
+        .catch(() => notify(approve ? `${id} aprobada (sin conexión: se guardó solo en esta sesión).` : `${id} rechazada.`));
     },
     [addLog, notify],
   );
 
   const doc = useCallback((id: string) => docs[id] ?? EMPTY_DOC, [docs]);
-  const patchDoc = useCallback((id: string, f: (d: DocRecord) => DocRecord) => setDocs((all) => ({ ...all, [id]: f(all[id] ?? EMPTY_DOC) })), []);
+  // Documentos con cambios por guardar en app.documento (y el evento para la bitácora)
+  const dirtyDocs = useRef(new Map<string, string | undefined>());
+  const patchDoc = useCallback((id: string, f: (d: DocRecord) => DocRecord, evento?: string) => {
+    dirtyDocs.current.set(id, evento ?? dirtyDocs.current.get(id));
+    setDocs((all) => ({ ...all, [id]: f(all[id] ?? EMPTY_DOC) }));
+  }, []);
 
   const openDoc = useCallback(
     (id: string) => {
@@ -163,8 +178,8 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         ...d,
         status: "publicado",
         history: [...d.history, { date: today(), version: "1.0", author: `${o.people.dpo} (${o.roles.dpo})`, description: "Revisado y aprobado; publicado en el módulo Documentos del PIMS" }],
-      }));
-      addLog(`Publicó «${id === REPORT_ID ? "Informe de revisión por la dirección" : id}» en el módulo Documentos`);
+      }), `Publicó «${DOC_NAMES[id] ?? id}» (versión 1.0) en el módulo Documentos`);
+      addLog(`Publicó «${DOC_NAMES[id] ?? id}» en el módulo Documentos`, `${o.people.dpo} · DPO`);
       notify("Documento publicado en el módulo Documentos del PIMS (versión 1.0).");
     },
     [addLog, notify, patchDoc],
@@ -215,10 +230,55 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, []);
 
-  const saveSnapshot = useCallback(() => {
-    addLog("Guardó la foto mensual de diciembre (20 indicadores)");
-    notify("Foto de diciembre guardada en core_dashboardsnapshot.");
+  const saveSnapshot = useCallback(async () => {
+    const who = `${orgRef.current.people.dpo} · DPO`;
+    try {
+      const d = await (await fetch("/api/foto", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who }) })).json();
+      if (d.already) return notify("La foto de este mes ya estaba guardada en core_dashboardsnapshot.");
+      if (!d.ok) return notify(d.error ?? "No se pudo guardar la foto del mes.");
+      addLog("Guardó la foto mensual de los 20 indicadores", who);
+      notify("Foto del mes guardada en core_dashboardsnapshot.");
+    } catch {
+      notify("Sin conexión: no se guardó la foto del mes.");
+    }
   }, [addLog, notify]);
+
+  // Guarda en la base los documentos modificados cuando el agente no está escribiendo en ellos
+  useEffect(() => {
+    for (const [id, evento] of [...dirtyDocs.current]) {
+      if (id === writingDoc || id.startsWith("mc:")) continue;
+      const d = docs[id];
+      if (!d) continue;
+      dirtyDocs.current.delete(id);
+      fetch("/api/documentos", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, estado: d.status, secciones: d.sections, historial: d.history, evento, quien: `${orgRef.current.people.dpo} · DPO` }),
+      }).catch(() => {});
+    }
+  }, [docs, writingDoc]);
+
+  // Carga inicial desde la base: medidas correctivas, documentos y bitácora
+  useEffect(() => {
+    fetch("/api/acciones")
+      .then((r) => r.json())
+      .then((d: { actions: CorrectiveAction[] }) => d.actions?.length && setActions(d.actions))
+      .catch(() => {});
+    fetch("/api/documentos")
+      .then((r) => r.json())
+      .then((d: { docs: { id: string; estado: ReportStatus; secciones: Record<string, string>; historial: HistoryEntry[] }[] }) =>
+        setDocs((all) => {
+          const next = { ...all };
+          for (const x of d.docs ?? []) if (!next[x.id]) next[x.id] = { status: x.estado, sections: x.secciones, history: x.historial };
+          return next;
+        }),
+      )
+      .catch(() => {});
+    fetch("/api/bitacora")
+      .then((r) => r.json())
+      .then((d: { log: LogEntry[] }) => d.log?.length && setLog(d.log))
+      .catch(() => {});
+  }, []);
 
   const apply = useCallback((ev: AgentEvent, seq: number) => {
     const id = (x: string) => `${seq}-${x}`;
@@ -248,7 +308,14 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         break;
       }
       case "approval":
+        if (ev.action) {
+          const a = ev.action;
+          setActions((list) => (list.some((x) => x.id === a.id) ? list : [a, ...list]));
+        }
         setChat((c) => [...closeThinking(c), { kind: "proposal", actionId: ev.id }]);
+        break;
+      case "notice":
+        setChat((c) => [...c, { kind: "notice", text: ev.text }]);
         break;
       case "answer":
         setChat((c) => [...closeThinking(c), { kind: "answer", text: ev.text }]);
@@ -259,21 +326,49 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         setWritingDoc(null);
         if (targetDoc.current) {
           const id = targetDoc.current;
+          dirtyDocs.current.set(id, undefined);
           setDocs((all) => {
             const d = all[id] ?? EMPTY_DOC;
             return { ...all, [id]: { ...d, status: "borrador" } };
           });
+          targetDoc.current = null;
         }
         break;
     }
   }, []);
 
-  const play = useCallback(
-    (text: string, script: [number, AgentEvent][], docId: string | null) => {
+  const abortRef = useRef<AbortController | null>(null);
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
+  /** Reproduce un guion local (respaldo si el servidor no responde) */
+  const playLocal = useCallback(
+    (script: [number, AgentEvent][], seq: number) => {
+      let t = 0;
+      for (const [delay, ev] of script) {
+        t += delay;
+        timers.current.push(setTimeout(() => apply(ev, seq), t));
+      }
+    },
+    [apply],
+  );
+
+  /** Ejecuta el agente real (/api/agent, Gemini + herramientas sobre la base del PIMS) */
+  const start = useCallback(
+    async (text: string, docId: string | null, fallback: [number, AgentEvent][]) => {
       timers.current.forEach(clearTimeout);
       timers.current = [];
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
       const seq = ++runSeq.current;
       targetDoc.current = docId;
+      const history = chatRef.current
+        .filter((c): c is Extract<ChatItem, { kind: "user" | "answer" }> => c.kind === "user" || c.kind === "answer")
+        .slice(-6)
+        .map((c) => ({ role: c.kind === "user" ? ("user" as const) : ("model" as const), text: c.text }));
       setAgentOpen(true);
       setStatus("running");
       setChat((c) => [...c, { kind: "user", text }]);
@@ -287,31 +382,59 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         setOpenDocId(docId);
         setView("informe");
       }
-      let t = 0;
-      for (const [delay, ev] of script) {
-        t += delay;
-        timers.current.push(setTimeout(() => apply(ev, seq), t));
+      try {
+        const res = await fetch("/api/agent", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ prompt: text, view: viewRef.current, docId: docId ?? undefined, org: orgRef.current, history }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        let gotDone = false;
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf("\n\n")) >= 0) {
+            const line = buf.slice(0, i).trim();
+            buf = buf.slice(i + 2);
+            if (!line.startsWith("data:")) continue;
+            const ev = JSON.parse(line.slice(5)) as AgentEvent;
+            if (runSeq.current !== seq) return;
+            if (ev.type === "done") gotDone = true;
+            apply(ev, seq);
+          }
+        }
+        if (!gotDone && runSeq.current === seq) apply({ type: "done" }, seq);
+      } catch (e) {
+        if (ctrl.signal.aborted || runSeq.current !== seq) return;
+        apply({ type: "notice", text: `Sin conexión con el servidor del agente (${(e as Error).message}). Modo demostración.` }, seq);
+        playLocal(fallback, seq);
       }
     },
-    [apply, setView],
+    [apply, playLocal, setView],
   );
 
   const prepareDoc = useCallback(
     (id: string) => {
-      if (id === REPORT_ID) return play(DEMO_PROMPT, DEMO_SCRIPT, REPORT_ID);
+      if (id === REPORT_ID) return void start(DEMO_PROMPT, REPORT_ID, DEMO_SCRIPT);
       const d = DOC_SCRIPTS[id];
-      if (d) play(d.prompt, d.script, id);
+      if (d) void start(d.prompt, id, d.script);
     },
-    [play],
+    [start],
   );
 
   const run = useCallback(
     (prompt?: string, opts?: { report?: boolean }) => {
       const text = prompt?.trim() || DEMO_PROMPT;
       if (opts?.report || text === DEMO_PROMPT) return prepareDoc(REPORT_ID);
-      play(text, quickScript(text), null);
+      void start(text, null, quickScript(text));
     },
-    [play, prepareDoc],
+    [start, prepareDoc],
   );
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);

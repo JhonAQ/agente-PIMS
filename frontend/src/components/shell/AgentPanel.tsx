@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { ChevronDown, Check, LoaderCircle, Database, Search, TrendingUp, GitMerge, PenLine, FileText, ArrowUp, Wrench, X, Sparkles } from "lucide-react";
+import { ChevronDown, Check, LoaderCircle, Database, Search, TrendingUp, GitMerge, PenLine, FileText, ArrowUp, Wrench, X, Sparkles, Info, Calculator, ListChecks } from "lucide-react";
 import { useAgent, type ChatItem, type ViewId } from "@/components/agent/AgentProvider";
 import type { ToolCall } from "@/lib/agent/events";
 import { ACTION_STATUS } from "@/lib/agent/demoData";
@@ -15,6 +15,8 @@ const TOOL_ICON: Record<string, React.ElementType> = {
   cruzar_indicadores: GitMerge,
   rellenar_plantilla: FileText,
   proponer_medida_correctiva: PenLine,
+  simular_escenario: Calculator,
+  consultar_medidas_correctivas: ListChecks,
 };
 
 const KIND_LABEL = { read: "lectura", draft: "borrador", write: "escritura" } as const;
@@ -176,6 +178,12 @@ export function AgentPanel() {
           if (it.kind === "thinking") return <ThinkingBlock key={i} item={it} />;
           if (it.kind === "tool") return <ToolRow key={it.call.id} call={it.call} />;
           if (it.kind === "proposal") return <ProposalCard key={i} actionId={it.actionId} />;
+          if (it.kind === "notice")
+            return (
+              <div key={i} className="flex gap-2 rounded-md bg-subtle px-3 py-2 text-[12.5px] leading-relaxed text-dim">
+                <Info size={14} className="mt-0.5 shrink-0 text-faint" /> {it.text}
+              </div>
+            );
           return (
             <div key={i} className="rise space-y-2 text-[14px] leading-relaxed text-ink [&_strong]:font-semibold">
               <ReactMarkdown>{it.text}</ReactMarkdown>

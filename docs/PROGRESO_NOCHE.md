@@ -4,11 +4,10 @@ Plan completo: /home/jhonaq/.claude/plans/agile-coalescing-dolphin-of-43a779ee-2
 Regla: al reanudar, leer este archivo, seguir con la primera tarea `[ ]` y marcarla `[x]` al terminar.
 
 ## Dónde me quedé
-Base lista en Supabase: esquema demo (58 tablas) + datos sintéticos UNSA (db/seed_unsa.py) + esquema app.
-Roles: pims_admin (dueño), agente_ro (LLM, solo lectura, sin columnas PII), agente_app (app). Pooler aws-1-us-west-2:5432.
-Variables en frontend/.env.local: DATABASE_URL (agente_ro), DATABASE_URL_APP (agente_app), *_PASSWORD.
-Los 20 KPIs en vivo (src/lib/indicadores/sql.ts) dan exactamente los valores de la demo.
-Siguiente: APIs (indicadores, organización, acciones, documentos), pantalla Organización, luego /api/agent.
+Agente real funcionando (gemini-3-flash-preview + 8 herramientas sobre Supabase). Probado: pregunta libre (15 s),
+informe 9.3 completo (45-75 s, 9 secciones, propone MC-2026-018), aprobar desde el panel, publicar 1.0; todo
+persistido en app.* y bitácora. Plan B: guion grabado si Gemini falla. Reset de la demo: db/reset_demo.sql.
+Falta: fase 3 (subir plantillas) y fase 5 (verificación, pulido, docs).
 
 ## Fase 0: preparación
 - [x] Commit del rediseño de la interfaz
@@ -42,9 +41,9 @@ Siguiente: APIs (indicadores, organización, acciones, documentos), pantalla Org
 - [x] Datos sintéticos UNSA + 6 fotos mensuales
 - [x] Roles agente_ro / agente_rw y DATABASE_URL por el pooler
 - [x] 20 KPIs en SQL
-- [ ] Herramientas del agente (function calling de Gemini)
-- [ ] /api/agent con SSE y plan B
-- [ ] Interfaz leyendo la API real
+- [x] Herramientas del agente (function calling de Gemini)
+- [x] /api/agent con SSE y plan B
+- [x] Interfaz leyendo la API real
 - [ ] Commit de la fase 4
 
 ## Fase 5: verificación y pulido
