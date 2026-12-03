@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, Download, TrendingUp, ArrowRight } from "lucide-react";
+import { Check, FileText, TrendingUp, ArrowRight } from "lucide-react";
 import { useAgent } from "@/components/agent/AgentProvider";
 import { ACTION_STATUS, type ActionStatus, type CorrectiveAction } from "@/lib/agent/demoData";
 import { evaluateAll, formatKpi } from "@/lib/indicadores/catalog";
@@ -43,7 +43,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Detail({ a }: { a: CorrectiveAction }) {
-  const { decideAction, openEvidence } = useAgent();
+  const { decideAction, openEvidence, openDoc } = useAgent();
   const [needed, setNeeded] = useState(true);
   const k = KPIS.find((x) => x.key === a.kpi);
   const pending = a.status === "propuesta";
@@ -144,8 +144,8 @@ function Detail({ a }: { a: CorrectiveAction }) {
       </Section>
 
       <footer className="flex justify-end border-t border-line pt-4">
-        <Button variant="ghost" size="sm">
-          <Download size={14} /> Descargar formulario (.docx)
+        <Button variant="outline" size="sm" onClick={() => openDoc(`mc:${a.id}`)}>
+          <FileText size={14} /> Ver en la plantilla del formulario
         </Button>
       </footer>
     </article>

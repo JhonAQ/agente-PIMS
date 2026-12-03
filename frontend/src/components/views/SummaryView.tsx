@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, ArrowDownRight, ArrowUpRight, FileText } from "lucide-react";
-import { useAgent } from "@/components/agent/AgentProvider";
+import { REPORT_ID, useAgent } from "@/components/agent/AgentProvider";
 import { evaluateAll, formatKpi, formatNum } from "@/lib/indicadores/catalog";
 import { Button, Sparkline, StatePill } from "@/components/ui/primitives";
 
@@ -37,7 +37,7 @@ const ISSUES = [
 const IMPROVED = ["security_failed_logins_30d", "incident_avg_resolution_days", "risk_treatment_coverage"].map(byKey);
 
 export function SummaryView() {
-  const { openEvidence, openAction, actions, run, reportStatus, setView } = useAgent();
+  const { openEvidence, openAction, actions, prepareDoc, openDoc, reportStatus, setView } = useAgent();
   const toApprove = actions.filter((a) => a.status === "propuesta").length;
   const d = global.value - global.prev;
 
@@ -162,11 +162,11 @@ export function SummaryView() {
             </div>
             <div className="mt-4">
               {reportStatus === "vacio" ? (
-                <Button variant="primary" onClick={() => run(undefined, { report: true })}>
+                <Button variant="primary" onClick={() => prepareDoc(REPORT_ID)}>
                   Preparar con el agente
                 </Button>
               ) : (
-                <Button variant="outline" onClick={() => setView("informe")}>
+                <Button variant="outline" onClick={() => openDoc(REPORT_ID)}>
                   Abrir el informe <ArrowRight size={15} />
                 </Button>
               )}

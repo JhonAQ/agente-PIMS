@@ -1,0 +1,443 @@
+"use client";
+
+// Dibuja una plantilla (DocDef) como hojas A4 iguales a las del curso: portada con logo y tabla de control,
+// historial de modificaciones, tabla de contenido, encabezado y pie con «Página X de Y».
+// La paginación es real: se mide cada bloque y se reparte en hojas. La misma salida se imprime a PDF.
+
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Database } from "lucide-react";
+import type { Block, DocDef, DocMeta, Organization } from "@/lib/docs/types";
+
+export interface SheetProps {
+  def: DocDef;
+  meta: DocMeta;
+  org: Organization;
+  sections: Record<string, string>;
+  activeSection?: string | null;
+  editable?: boolean;
+  onEditSection?: (id: string, text: string) => void;
+  onEvidence?: (k: string) => void;
+  /** Se pone en true para dibujar una copia en el portal de impresión */
+  printing?: boolean;
+  /** Alturas medidas por la copia en pantalla (la de impresión no puede medirse) */
+  heights?: number[];
+  onHeights?: (h: number[]) => void;
+}
+
+const DIM = {
+  portrait: { w: 794, h: 1123, body: 1123 - 94 - 94 },
+  landscape: { w: 1123, h: 794, body: 794 - 76 - 76 },
+};
+
+/** Revela el texto poco a poco cuando la sección se está escribiendo */
+function TypeText({ text, live }: { text: string; live: boolean }) {
+  const [n, setN] = useState(live ? 0 : text.length);
+  useEffect(() => {
+    if (!live) {
+      setN(text.length);
+      return;
+    }
+    setN(0);
+    const id = setInterval(() => setN((v) => (v >= text.length ? (clearInterval(id), v) : Math.min(text.length, v + 4))), 16);
+    return () => clearInterval(id);
+  }, [text, live]);
+  return <span className={live && n < text.length ? "caret" : ""}>{text.slice(0, n)}</span>;
+}
+
+/** Reemplaza marcadores {validez} del texto de la plantilla */
+const fill = (text: string, meta: DocMeta) => text.replaceAll("{validez}", meta.validUntil);
+
+function BlockView({ b, p, measuring }: { b: Block; p: SheetProps; measuring?: boolean }) {
+  switch (b.t) {
+    case "h1":
+      return (
+        <h2 className="doc-h1">
+          <span>{b.n}</span>
+          <span>{b.text}</span>
+        </h2>
+      );
+    case "h2":
+      return (
+        <h3 className="doc-h2">
+          <span>{b.n}</span>
+          <span>{b.text}</span>
+        </h3>
+      );
+    case "p":
+      return <p className="doc-p">{fill(b.text, p.meta)}</p>;
+    case "ul":
+      return (
+        <ul className="doc-ul">
+          {b.items.map((it, i) => (
+            <li key={i}>{it}</li>
+          ))}
+        </ul>
+      );
+    case "agent": {
+      const text = p.sections[b.id];
+      const live = !measuring && p.activeSection === b.id;
+      if (!text)
+        return (
+          <p className="doc-p doc-pending">
+            [{b.hint}: lo redacta el Agente de Indicadores con datos del PIMS]
+          </p>
+        );
+      const editable = !measuring && p.editable && !live;
+      return (
+        <p
+          className={`doc-p doc-agent ${live ? "live" : ""}`}
+          contentEditable={editable}
+          suppressContentEditableWarning
+          onBlur={editable ? (e) => p.onEditSection?.(b.id, e.currentTarget.innerText.trim()) : undefined}
+        >
+          {measuring || p.printing ? text : <TypeText key={text} text={text} live={live} />}
+          {!live && !p.printing && b.evidence?.length ? (
+            <span className="no-print" contentEditable={false}>
+              {" "}
+              {b.evidence.map((ev) => (
+                <button
+                  key={ev.k}
+                  onClick={() => p.onEvidence?.(ev.k)}
+                  title="Ver de dónde sale este dato"
+                  className="mx-0.5 inline-flex items-center gap-1 rounded border border-[#2754c5]/25 bg-[#eef2fc] px-1.5 align-[1px] font-mono text-[10.5px] leading-[16px] text-[#2754c5] hover:bg-[#dfe7fa]"
+                >
+                  <Database size={10} />
+                  {ev.label}
+                </button>
+              ))}
+            </span>
+          ) : null}
+        </p>
+      );
+    }
+    case "table":
+      return (
+        <div>
+          {b.caption && <div className="doc-caption">{b.caption}</div>}
+          <table className={`doc-table ${b.compactHead ? "compact-head" : ""} ${p.def.id === "plan-capacitacion" ? "italic-head" : ""}`}>
+            {b.widths && (
+              <colgroup>
+                {b.widths.map((w, i) => (
+                  <col key={i} style={{ width: `${w}%` }} />
+                ))}
+              </colgroup>
+            )}
+            <thead>
+              <tr>
+                {b.head.map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {b.rows.map((r, i) => (
+                <tr key={i}>
+                  {r.map((c, j) => (
+                    <td key={j} style={b.head.length > 8 && j > 0 ? { textAlign: "center" } : undefined}>
+                      {c || " "}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    case "form":
+      return (
+        <table className="doc-form">
+          <colgroup>
+            <col style={{ width: "35%" }} />
+            <col style={{ width: "33%" }} />
+            <col style={{ width: "32%" }} />
+          </colgroup>
+          <tbody>
+            {b.rows.map((row, i) => (
+              <tr key={i}>
+                {row.map((c, j) => (
+                  <td key={j} colSpan={c.span} style={{ height: c.minH }}>
+                    <span className="lbl">{c.label}</span>
+                    {c.value ? <span className="val">{c.value}</span> : null}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      );
+    case "signature":
+      return (
+        <div className="pt-4" style={{ fontSize: 13.3 }}>
+          <div>{b.role}</div>
+          <div>{b.name}</div>
+          <div style={{ marginTop: 44, width: 250, borderTop: "1px solid #000" }} />
+          <div className="doc-placeholder">[firma]</div>
+        </div>
+      );
+    case "pagebreak":
+      return null;
+  }
+}
+
+function Header({ org }: { org: Organization }) {
+  return (
+    <div className="sheet-head">
+      <span>{org.name}</span>
+      <span>{org.confidentiality}</span>
+    </div>
+  );
+}
+
+function Footer({ def, meta, n, total }: { def: DocDef; meta: DocMeta; n: number; total: number }) {
+  return (
+    <div className="sheet-foot">
+      <span style={{ maxWidth: "38%" }}>{def.footerTitle ?? def.title}</span>
+      <span>
+        ver. {meta.version} del {meta.date || "[fecha]"}
+      </span>
+      <span>
+        Página <b>{n}</b> de <b>{total}</b>
+      </span>
+    </div>
+  );
+}
+
+function Cover({ def, meta, org }: { def: DocDef; meta: DocMeta; org: Organization }) {
+  return (
+    <div className="sheet-body" style={{ top: 250 }}>
+      <div className="text-center" style={{ fontSize: 12 }}>
+        {org.logo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={org.logo} alt={`Logo de ${org.shortName}`} style={{ maxHeight: 90, maxWidth: 260, margin: "0 auto 10px", objectFit: "contain" }} />
+        ) : (
+          <div className="doc-placeholder" style={{ marginBottom: 12 }}>
+            [logo de la organización]
+          </div>
+        )}
+        <div>{org.name}</div>
+      </div>
+      <h1 className="text-center" style={{ fontSize: 18.7, fontWeight: 700, margin: "64px 0 26px", textTransform: "uppercase" }}>
+        {def.title}
+      </h1>
+      <table className="doc-control">
+        <tbody>
+          {[
+            ["Código", meta.code],
+            ["Versión:", meta.version],
+            ["Fecha de la versión:", meta.date],
+            ["Creado por:", meta.createdBy],
+            ["Aprobado por:", meta.approvedBy],
+            ["Nivel de confidencialidad:", org.confidentiality],
+          ].map(([k, v]) => (
+            <tr key={k}>
+              <td>{k}</td>
+              <td>{v}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function HistoryAndToc({ meta, toc }: { meta: DocMeta; toc: { n: string; text: string; page: number; level: number }[] }) {
+  const rows = [...meta.history, ...Array.from({ length: Math.max(0, 7 - meta.history.length) }, () => null)];
+  return (
+    <div className="sheet-body">
+      <h2 style={{ fontSize: 17.3, fontWeight: 700, margin: "0 0 12px" }}>Historial de modificaciones</h2>
+      <table className="doc-table" style={{ fontSize: 12 }}>
+        <colgroup>
+          <col style={{ width: "15%" }} />
+          <col style={{ width: "11%" }} />
+          <col style={{ width: "22%" }} />
+          <col style={{ width: "52%" }} />
+        </colgroup>
+        <thead>
+          <tr>
+            <th style={{ background: "none", height: 34 }}>Fecha</th>
+            <th style={{ background: "none" }}>Versión</th>
+            <th style={{ background: "none" }}>Creado por</th>
+            <th style={{ background: "none" }}>Descripción de la modificación</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((h, i) => (
+            <tr key={i} style={{ height: 27 }}>
+              <td>{h?.date ?? " "}</td>
+              <td>{h?.version ?? ""}</td>
+              <td>{h?.author ?? ""}</td>
+              <td>{h?.description ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h2 style={{ fontSize: 17.3, fontWeight: 700, margin: "44px 0 12px" }}>Tabla de contenido</h2>
+      <div>
+        {toc.map((t) => (
+          <div key={t.n + t.text} className="doc-toc-row" style={{ paddingLeft: t.level === 2 ? 22 : 0, fontWeight: t.level === 1 ? 700 : 400 }}>
+            <span>
+              {t.n} {t.text}
+            </span>
+            <span className="dots" />
+            <span>{t.page}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Reparte los bloques en hojas. Los títulos no quedan solos al final de una hoja. */
+function paginate(blocks: Block[], heights: number[], capacity: number, firstCapacity: number): number[][] {
+  const pages: number[][] = [[]];
+  let used = 0;
+  let cap = firstCapacity;
+  blocks.forEach((b, i) => {
+    const h = heights[i] ?? 0;
+    const isHeading = b.t === "h1" || b.t === "h2";
+    const nextH = isHeading ? (heights[i + 1] ?? 0) : 0;
+    const cur = pages[pages.length - 1];
+    const needsBreak = b.t === "pagebreak" || (cur.length > 0 && used + h + Math.min(nextH, 120) > cap);
+    if (needsBreak) {
+      pages.push([]);
+      used = 0;
+      cap = capacity;
+    }
+    if (b.t !== "pagebreak") {
+      pages[pages.length - 1].push(i);
+      used += h;
+    }
+  });
+  return pages.filter((p, i) => p.length > 0 || i === 0);
+}
+
+export function DocumentSheet(p: SheetProps) {
+  const { def, meta, org } = p;
+  const dim = DIM[def.orientation];
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [ownHeights, setHeights] = useState<number[]>([]);
+  const heights = p.heights ?? ownHeights;
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const { onHeights } = p;
+  useEffect(() => {
+    if (!p.printing) onHeights?.(ownHeights);
+  }, [ownHeights, onHeights, p.printing]);
+
+  // Bloques del cuerpo; sin portada, el título interno va primero
+  const blocks = useMemo<Block[]>(() => def.body, [def]);
+
+  const measure = useCallback(() => {
+    const el = measureRef.current;
+    if (!el) return;
+    const hs = Array.from(el.children).map((c) => (c as HTMLElement).offsetHeight);
+    setHeights((old) => (old.length === hs.length && old.every((v, i) => v === hs[i]) ? old : hs));
+  }, []);
+
+  useLayoutEffect(measure, [measure, p.sections, def, org, mounted]);
+  useEffect(() => {
+    document.fonts?.ready.then(measure);
+  }, [measure]);
+
+  const headingH = def.heading ? 46 : 0;
+  const pages = useMemo(() => paginate(blocks, heights, dim.body, dim.body - headingH), [blocks, heights, dim.body, headingH]);
+  const offset = def.frontMatter ? 2 : 0;
+  const total = pages.length + offset;
+
+  const toc = useMemo(() => {
+    const out: { n: string; text: string; page: number; level: number }[] = [];
+    pages.forEach((idxs, pi) =>
+      idxs.forEach((i) => {
+        const b = blocks[i];
+        if (b.t === "h1" || b.t === "h2") out.push({ n: b.n, text: b.text, page: pi + 1 + offset, level: b.t === "h1" ? 1 : 2 });
+      }),
+    );
+    return out;
+  }, [pages, blocks, offset]);
+
+  const land = def.orientation === "landscape" ? "land" : "";
+  const contentW = def.orientation === "landscape" ? dim.w - 152 : dim.w - 170;
+
+  return (
+    <>
+      {/* Medidor invisible con el ancho real del cuerpo */}
+      {!p.printing &&
+        mounted &&
+        createPortal(
+          <div aria-hidden className="sheet-page" style={{ visibility: "hidden", position: "fixed", left: -20000, top: 0, height: "auto", pointerEvents: "none" }}>
+            <div ref={measureRef} style={{ width: contentW }}>
+              {blocks.map((b, i) => (
+                <div key={i} className="doc-block">
+                  <BlockView b={b} p={p} measuring />
+                </div>
+              ))}
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {def.frontMatter && (
+        <>
+          <article className={`sheet-page ${land}`} aria-label="Portada">
+            <Cover def={def} meta={meta} org={org} />
+          </article>
+          <article className={`sheet-page ${land}`} aria-label="Página 2">
+            <Header org={org} />
+            <HistoryAndToc meta={meta} toc={toc} />
+            <Footer def={def} meta={meta} n={2} total={total} />
+          </article>
+        </>
+      )}
+
+      {pages.map((idxs, pi) => (
+        <article key={pi} className={`sheet-page ${land}`} aria-label={`Página ${pi + 1 + offset}`}>
+          <Header org={org} />
+          <div className="sheet-body">
+            {pi === 0 && def.heading && <h1 style={{ fontSize: 17.3, fontWeight: 700, margin: "0 0 18px", height: 28 }}>{def.heading}</h1>}
+            {idxs.map((i) => (
+              <div key={i} className="doc-block">
+                <BlockView b={blocks[i]} p={p} />
+              </div>
+            ))}
+          </div>
+          <Footer def={def} meta={meta} n={pi + 1 + offset} total={total} />
+        </article>
+      ))}
+    </>
+  );
+}
+
+/** Hojas con zoom para que entren en el ancho disponible, más una copia para imprimir a PDF */
+export function DocumentPages(props: SheetProps & { printKey?: number }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  const pageW = props.def.orientation === "landscape" ? 1123 : 794;
+
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setZoom(Math.min(1, (el.clientWidth - 8) / pageW)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [pageW]);
+
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const [heights, setHeights] = useState<number[]>([]);
+
+  return (
+    <div ref={wrap} className="w-full">
+      <div className="mx-auto flex flex-col items-center gap-6" style={{ zoom }}>
+        <DocumentSheet {...props} onHeights={setHeights} />
+      </div>
+      {mounted &&
+        createPortal(
+          <div className="print-portal">
+            <DocumentSheet {...props} printing editable={false} activeSection={null} heights={heights} />
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

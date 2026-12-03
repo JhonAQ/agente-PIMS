@@ -4,23 +4,23 @@ Plan completo: /home/jhonaq/.claude/plans/agile-coalescing-dolphin-of-43a779ee-2
 Regla: al reanudar, leer este archivo, seguir con la primera tarea `[ ]` y marcarla `[x]` al terminar.
 
 ## Dónde me quedé
-Inicio. Fase 0.
+Fase 1 completa (hojas A4 paginadas, export PDF y .docx verificados con LibreOffice). Sigue la fase 2: organización.
 
 ## Fase 0: preparación
-- [ ] Commit del rediseño de la interfaz
-- [ ] Keys de Gemini en frontend/.env.local (GEMINI_API_KEY y GEMINI_API_KEY_BACKUP) y prueba
-- [ ] Dependencias: pg, docx, jszip
+- [x] Commit del rediseño de la interfaz
+- [x] Keys de Gemini en frontend/.env.local (GEMINI_API_KEY y GEMINI_API_KEY_BACKUP) y prueba
+- [x] Dependencias: pg, docx, jszip
 - [x] Archivo de progreso, cron de reanudación e inhibidor de suspensión
 
 ## Fase 1: recreaciones fieles de las plantillas
-- [ ] Convertir las plantillas del profe a PDF y capturas de referencia
-- [ ] Modelo de documento (src/lib/docs) y componente de hoja A4 común
-- [ ] Informe 9.3 con todas las entradas de la cláusula 9.3
-- [ ] Formulario de medidas correctivas recreado
-- [ ] Política §4.1 y Plan de capacitación recreados
-- [ ] Exportar a PDF (impresión) y .docx (librería docx)
-- [ ] Comparación visual contra los originales
-- [ ] Commit de la fase 1
+- [x] Convertir las plantillas del profe a PDF y capturas de referencia
+- [x] Modelo de documento (src/lib/docs) y componente de hoja A4 común
+- [x] Informe 9.3 con todas las entradas de la cláusula 9.3
+- [x] Formulario de medidas correctivas recreado
+- [x] Política §4.1 y Plan de capacitación recreados
+- [x] Exportar a PDF (impresión) y .docx (librería docx)
+- [x] Comparación visual contra los originales
+- [x] Commit de la fase 1
 
 ## Fase 2: organización
 - [ ] Esquema app y tabla app.organizacion en Supabase

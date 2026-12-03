@@ -7,7 +7,7 @@ export type AgentEvent =
   | { type: "thinking"; text: string }
   | { type: "tool_start"; id: string; name: string; args: string; kind: ToolKind }
   | { type: "tool_end"; id: string; ms: number; lines: string[] }
-  | { type: "doc_section"; sectionId: string; text: string }
+  | { type: "doc_section"; sectionId: string; text: string; docId?: string }
   | { type: "approval"; id: string; title: string; detail: string }
   | { type: "answer"; text: string }
   | { type: "done" };
