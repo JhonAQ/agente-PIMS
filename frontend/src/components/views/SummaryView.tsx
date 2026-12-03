@@ -75,7 +75,7 @@ export function SummaryView() {
         <ol className="mt-3 divide-y divide-line border-y border-line">
           {ISSUES.map((it, i) => {
             const k = byKey(it.kpi);
-            const action = actions.find((a) => a.id === it.action)!;
+            const status = actions.find((a) => a.id === it.action)?.status ?? "propuesta";
             return (
               <li key={it.kpi} className="grid gap-4 py-5 md:grid-cols-[minmax(0,1fr)_220px]">
                 <div className="flex gap-4">
@@ -92,7 +92,7 @@ export function SummaryView() {
                     </p>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[13px] font-medium">
                       <button onClick={() => openAction(it.action)} className="inline-flex items-center gap-1 text-accent hover:underline">
-                        {action.status === "propuesta" ? `Revisar la medida ${it.action}` : `Medida ${it.action} · ${action.status === "en_curso" ? "aprobada" : "rechazada"}`}
+                        {status === "propuesta" ? `Revisar la medida ${it.action}` : `Medida ${it.action} · ${status === "rechazada" ? "rechazada" : "aprobada"}`}
                         <ArrowRight size={14} />
                       </button>
                       <button onClick={() => openEvidence(it.kpi)} className="text-dim hover:text-ink hover:underline">
