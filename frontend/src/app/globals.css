@@ -1,86 +1,231 @@
 @import "tailwindcss";
 
+/* Modo oscuro por clase en <html> (lo controla el selector de tema) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Tokens semánticos. Cada componente usa estos nombres (bg-surface, text-dim…),
+   así el modo claro y el oscuro salen del mismo código. */
+@theme {
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: var(--canvas);
+  --color-rail: var(--rail);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-ink: var(--primary-ink);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-ai: var(--ai);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-crit: var(--crit);
+  --color-ok-ink: var(--ok-ink);
+  --color-warn-ink: var(--warn-ink);
+  --color-crit-ink: var(--crit-ink);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-code: var(--code);
+}
+
 @layer base {
   :root {
-    --background: #070d1e;
-    --foreground: #f8fafc;
+    --canvas: #ffffff;
+    --rail: #fafafa;
+    --surface: #ffffff;
+    --subtle: #f4f4f5;
+    --line: #e7e7ea;
+    --line-strong: #d4d4d8;
+    --ink: #18181b;
+    --dim: #52525b;
+    --faint: #8b8b94;
+    --primary: #18181b;
+    --primary-hover: #3f3f46;
+    --primary-ink: #ffffff;
+    --accent: #2754c5;
+    --accent-hover: #1e44a3;
+    --accent-ink: #ffffff;
+    --accent-soft: #eef2fc;
+    --ai: #6d4fd8;
+    --ok: #16a34a;
+    --warn: #d97706;
+    --crit: #dc2626;
+    --ok-ink: #15803d;
+    --warn-ink: #b45309;
+    --crit-ink: #b91c1c;
+    --paper: #ffffff;
+    --paper-ink: #18181b;
+    --code: #f4f4f5;
+    color-scheme: light;
+  }
+
+  .dark {
+    --canvas: #0c0c0e;
+    --rail: #111113;
+    --surface: #161618;
+    --subtle: #1f1f23;
+    --line: #27272a;
+    --line-strong: #3f3f46;
+    --ink: #f4f4f5;
+    --dim: #a1a1aa;
+    --faint: #71717a;
+    --primary: #f4f4f5;
+    --primary-hover: #d4d4d8;
+    --primary-ink: #18181b;
+    --accent: #7c9cf0;
+    --accent-hover: #9db5f4;
+    --accent-ink: #0c0c0e;
+    --accent-soft: #1c2338;
+    --ai: #a58ff0;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --crit: #ef4444;
+    --ok-ink: #4ade80;
+    --warn-ink: #fbbf24;
+    --crit-ink: #f87171;
+    --paper: #ffffff;
+    --paper-ink: #18181b;
+    --code: #111113;
+    color-scheme: dark;
   }
 
   body {
-    background-color: #070d1e;
-    color: #f8fafc;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-size: 14px;
+    line-height: 1.5;
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
   }
 
-  /* Custom scrollbar in midnight theme */
+  ::selection {
+    background: color-mix(in oklab, var(--accent) 22%, transparent);
+  }
+
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
   }
   ::-webkit-scrollbar-track {
-    background: #0a1329;
+    background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #1e293b;
+    background: var(--line-strong);
     border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
   }
-  ::-webkit-scrollbar-thumb:hover {
-    background: #334155;
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 }
 
-/* Glassmorphism card surfaces */
-.surface-glass {
-  background: rgba(14, 26, 53, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+/* Tarjeta estándar */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
 
-.surface-glass-active {
-  background: rgba(26, 44, 82, 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(6, 182, 212, 0.35);
+/* Cursor que parpadea mientras el agente escribe una sección */
+.caret::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--accent);
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
 }
 
+/* Punto de estado */
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.dot-pulse {
+  animation: dotpulse 1.6s ease-in-out infinite;
+}
+@keyframes dotpulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Texto "Pensando…" */
+.shimmer {
+  background: linear-gradient(90deg, var(--faint) 0%, var(--faint) 35%, var(--ai) 50%, var(--faint) 65%, var(--faint) 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.2s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 110% 0;
+  }
+  to {
+    background-position: -110% 0;
+  }
+}
+
+/* Entrada suave de elementos nuevos */
+.rise {
+  animation: rise 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Clases de los componentes heredados (auditoría Ley 29733), ya no se muestran */
+.surface-glass,
+.surface-glass-active,
 .surface-glass-subtle {
-  background: rgba(10, 19, 38, 0.6);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--surface);
+  border: 1px solid var(--line);
 }
 
-/* Cyan Neon Glow Effect (Matching Reference 1 Button) */
-.btn-cyan-glow {
-  background-color: #06b6d4;
-  color: #020617;
-  box-shadow: 0 0 20px rgba(6, 182, 212, 0.35);
-  transition: all 0.2s ease-in-out;
-}
-
-.btn-cyan-glow:hover {
-  background-color: #22d3ee;
-  box-shadow: 0 0 28px rgba(6, 182, 212, 0.55);
-}
-
-/* Ambient glow background spots */
-.glow-spot-cyan {
-  position: absolute;
-  width: 500px;
-  height: 500px;
-  border-radius: 9999px;
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.12) 0%, rgba(6, 182, 212, 0) 70%);
-  filter: blur(60px);
-  pointer-events: none;
-}
-
-.glow-spot-blue {
-  position: absolute;
-  width: 600px;
-  height: 600px;
-  border-radius: 9999px;
-  background: radial-gradient(circle, rgba(37, 99, 235, 0.12) 0%, rgba(37, 99, 235, 0) 70%);
-  filter: blur(70px);
-  pointer-events: none;
+@media (prefers-reduced-motion: reduce) {
+  .shimmer,
+  .caret::after,
+  .dot-pulse,
+  .rise {
+    animation: none;
+  }
+  .shimmer {
+    color: var(--faint);
+    background: none;
+  }
 }
