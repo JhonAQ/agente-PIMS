@@ -340,6 +340,28 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         const target = ev.docId ?? targetDoc.current;
         if (!target) break;
         setActiveSection(ev.sectionId);
+        // Edición pedida en el chat sobre un documento ya redactado: escribe en vivo y queda en el historial
+        if (target !== targetDoc.current) {
+          setWritingDoc(target);
+          const o = orgRef.current;
+          patchDoc(
+            target,
+            (d) => {
+              const last = d.history[d.history.length - 1];
+              const again = last?.description.startsWith("Ajuste del agente");
+              const version = again ? last.version : (Math.round((parseFloat(last?.version ?? "0.1") + 0.1) * 10) / 10).toFixed(1);
+              const entry = { date: today(), version, author: "Agente de Indicadores", description: `Ajuste del agente a pedido del ${o.roles.dpo}` };
+              return {
+                ...d,
+                status: d.status === "vacio" ? "vacio" : "borrador",
+                sections: { ...d.sections, [ev.sectionId]: ev.text },
+                history: again ? [...d.history.slice(0, -1), entry] : [...d.history, entry],
+              };
+            },
+            "Ajuste del agente a pedido del DPO",
+          );
+          break;
+        }
         setDocs((all) => {
           const d = all[target] ?? EMPTY_DOC;
           return { ...all, [target]: { ...d, sections: { ...d.sections, [ev.sectionId]: ev.text } } };
@@ -374,7 +396,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         }
         break;
     }
-  }, []);
+  }, [patchDoc]);
 
   const abortRef = useRef<AbortController | null>(null);
   const docsRef = useRef(docs);
@@ -438,7 +460,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
             // Documento abierto en pantalla, para preguntas como «resume este documento»
             openDoc:
               !docId && viewRef.current === "informe" && !openDocRef.current.startsWith("mc:")
-                ? { title: docName(openDocRef.current), sections: docsRef.current[openDocRef.current]?.sections ?? {} }
+                ? { id: openDocRef.current, title: docName(openDocRef.current), sections: docsRef.current[openDocRef.current]?.sections ?? {} }
                 : undefined,
           }),
           signal: ctrl.signal,

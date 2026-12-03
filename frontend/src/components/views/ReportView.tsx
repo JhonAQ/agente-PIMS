@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, Crosshair, ChevronDown, Download, Eye, FileDown, PenLine, Printer, Upload } from "lucide-react";
 import { useAgent } from "@/components/agent/AgentProvider";
 import { DocumentPages } from "@/components/docs/DocumentSheet";
+import { AgentPointer } from "@/components/docs/AgentPointer";
 import { buildDoc } from "@/lib/docs/templates";
 import { buildMeta } from "@/lib/docs/meta";
 import { exportDocx } from "@/lib/docs/exportDocx";
@@ -209,6 +210,7 @@ export function ReportView() {
         />
       </div>
 
+      <AgentPointer active={writing} />
       {writing && (
         <div className="pointer-events-none sticky bottom-5 z-20 mt-[-44px] flex justify-center">
           {follow ? (

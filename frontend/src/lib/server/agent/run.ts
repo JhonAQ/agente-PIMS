@@ -10,6 +10,7 @@ import type { Organization } from "@/lib/docs/types";
 import { DECLARATIONS, argSummary, runTool, toolKind } from "./tools";
 import { logEvent } from "@/lib/server/app";
 import { getTemplate } from "@/lib/server/records";
+import { rowsAfter, sectionMs } from "@/lib/docs/fill";
 
 export interface AgentRequest {
   prompt: string;
@@ -19,7 +20,7 @@ export interface AgentRequest {
   org?: Organization;
   history?: { role: "user" | "model"; text: string }[];
   /** Documento que el usuario tiene abierto (solo lectura, para preguntas sobre él) */
-  openDoc?: { title: string; sections: Record<string, string> };
+  openDoc?: { id?: string; title: string; sections: Record<string, string> };
 }
 
 // Proveedor principal: Claude. Sonnet 5.5 sin razonamiento entre herramientas fue el más rápido y estable en las
@@ -47,7 +48,7 @@ export function maskPII(text: string): { text: string; masked: number } {
 
 const today = () => new Date().toLocaleDateString("es-PE", { day: "2-digit", month: "long", year: "numeric", timeZone: "America/Lima" });
 
-function systemPrompt(req: AgentRequest, org: Organization, sections?: { id: string; title: string }[], docTitle?: string) {
+function systemPrompt(req: AgentRequest, org: Organization, sections?: { id: string; title: string }[], docTitle?: string, editSections?: { id: string; title: string }[]) {
   const base = `Eres el Agente de Indicadores del sistema de gestión de privacidad de la información (PIMS) de ${org.name} (${org.shortName}).
 Mides el desempeño del PIMS según ISO/IEC 27701:2025 (cláusulas 9.1 seguimiento y medición, 9.3 revisión por la dirección y 10.2 no conformidad y acción correctiva) y la Ley N.° 29733 de Protección de Datos Personales del Perú.
 Hoy es ${today()}. El usuario es el ${org.roles.dpo} (${org.people.dpo}).
@@ -63,11 +64,13 @@ Reglas:
 - Si te preguntan algo fuera del PIMS, responde que solo trabajas con los indicadores del PIMS.`;
   if (!sections) {
     const open = req.openDoc;
-    const text = open ? Object.values(open.sections).join("\n\n").slice(0, 6000) : "";
+    const list = (editSections ?? []).map((s) => `- ${s.id} (${s.title}): ${open?.sections[s.id] ? `"""${open.sections[s.id]}"""` : "(sin redactar)"}`).join("\n").slice(0, 9000);
     return (
       base +
       `\n\nEl usuario está en la pantalla «${req.view ?? "resumen"}».` +
-      (open ? `\nTiene abierto el documento «${open.title}». ${text ? `Texto redactado hasta ahora:\n"""\n${text}\n"""` : "Todavía no tiene secciones redactadas."}` : "")
+      (open
+        ? `\nTiene abierto el documento «${open.title}». Sus secciones (id, título y texto actual):\n${list}\nSi pide cambiar, acortar, ampliar o reescribir una sección, llama a rellenar_plantilla SOLO con esa sección (con su id) y luego confírmalo en una frase, sin pegar el texto en la respuesta. Mantén las cifras: si necesitas otras, consúltalas con las herramientas.`
+        : "")
     );
   }
   return (
@@ -239,13 +242,17 @@ const clean = (t: string) => t.replace(/<\|[^>\n]*\|?>?/g, "").replace(/\n{3,}/g
 /** Ejecuta el agente y emite el contrato de eventos (el mismo que consume la interfaz) */
 export async function runAgent(req: AgentRequest, emit: (ev: AgentEvent) => void, signal?: AbortSignal) {
   const org = { ...DEFAULT_ORG, ...(req.org ?? {}) };
-  const tpl = req.docId?.startsWith("tpl:") ? await getTemplate(req.docId) : null;
-  const doc = req.docId ? buildDoc(req.docId, { org, kpis: evaluateList(KPIS), actions: INITIAL_ACTIONS, templates: tpl ? { [req.docId]: tpl } : {} }) : null;
-  const sections = doc?.agentSections;
+  // Documento destino: el que se redacta (docId) o el que está abierto, para ediciones pedidas en el chat
+  const editId = !req.docId && req.openDoc?.id && !req.openDoc.id.startsWith("mc:") ? req.openDoc.id : undefined;
+  const targetId = req.docId ?? editId;
+  const tpl = targetId?.startsWith("tpl:") ? await getTemplate(targetId) : null;
+  const doc = targetId ? buildDoc(targetId, { org, kpis: evaluateList(KPIS), actions: INITIAL_ACTIONS, templates: tpl ? { [targetId]: tpl } : {} }) : null;
+  const sections = req.docId ? doc?.agentSections : undefined;
+  const editSections = editId ? doc?.agentSections : undefined;
   const { text: prompt, masked } = maskPII(req.prompt);
   if (masked) emit({ type: "notice", text: `Se ocultaron ${masked} datos personales de tu mensaje antes de enviarlo al modelo (Anexo 05).` });
 
-  const system = systemPrompt(req, org, sections, doc?.title);
+  const system = systemPrompt(req, org, sections, doc?.title, editSections);
   const history = (req.history ?? []).slice(-6).map((h) => ({ role: h.role, text: maskPII(h.text).text }));
   const drivers: (() => Driver)[] = [];
   if (process.env.ANTHROPIC_API_KEY) drivers.push(() => claudeDriver(system, history, prompt, signal));
@@ -281,7 +288,7 @@ export async function runAgent(req: AgentRequest, emit: (ev: AgentEvent) => void
             let res;
             let error = false;
             try {
-              res = await runTool(c.name, c.args, { emit, docId: req.docId, docSections: sections, filled });
+              res = await runTool(c.name, c.args, { emit, docId: targetId, docSections: sections ?? editSections, filled, edit: !!editId, rowsAfter: doc ? rowsAfter(doc) : undefined });
             } catch (e) {
               error = true;
               res = { lines: [`Error: ${(e as Error).message.slice(0, 90)}`], data: { error: (e as Error).message } };
@@ -320,6 +327,8 @@ export async function runAgent(req: AgentRequest, emit: (ev: AgentEvent) => void
       if (ev.type === "done") break;
       await new Promise((r) => setTimeout(r, Math.min(delay, 900)));
       emit(ev.type === "doc_section" && req.docId ? { ...ev, docId: req.docId } : ev);
+      // El guion también respeta el ritmo de escritura en vivo
+      if (ev.type === "doc_section") await new Promise((r) => setTimeout(r, Math.min(9000, sectionMs(ev.text, doc ? rowsAfter(doc)[ev.sectionId] : 0))));
     }
   }
 }

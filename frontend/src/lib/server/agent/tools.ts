@@ -6,6 +6,7 @@ import { getKpis } from "@/lib/server/indicadores";
 import { hasDb, timed } from "@/lib/server/db";
 import { listActions, proposeAction } from "@/lib/server/records";
 import type { AgentEvent, ToolKind } from "@/lib/agent/events";
+import { sectionMs } from "@/lib/docs/fill";
 
 // Herramientas del Agente de Indicadores. Todas las lecturas usan el rol agente_ro (solo lectura y sin
 // columnas con datos personales): al modelo solo llegan conteos y agregados (Anexo 05, minimización).
@@ -18,6 +19,10 @@ export interface ToolContext {
   docSections?: { id: string; title: string }[];
   /** Secciones ya escritas en esta ejecución */
   filled?: Set<string>;
+  /** Edición puntual de un documento ya redactado: no se reportan secciones pendientes */
+  edit?: boolean;
+  /** Filas de tabla que se llenan en vivo después de cada sección */
+  rowsAfter?: Record<string, number>;
 }
 
 export interface ToolResult {
@@ -367,14 +372,17 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
       const done: string[] = [];
       for (const s of secs) {
         if (!valid.has(s.id) || !s.texto?.trim()) continue;
+        // El documento no lleva markdown: se quitan las negritas y cursivas que el modelo use por costumbre
+        s.texto = s.texto.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1").replace(/(^|\s)\*([^*\n]+)\*(?=\s|[.,;:]|$)/g, "$1$2");
         ctx.emit({ type: "doc_section", docId: ctx.docId, sectionId: s.id, text: s.texto.trim() });
         done.push(s.id);
         ctx.filled?.add(s.id);
-        await new Promise((r) => setTimeout(r, Math.min(2200, 300 + s.texto.length * 4)));
+        // Espera a que la interfaz termine de escribir la sección (y de llenar su tabla) antes de la siguiente
+        await new Promise((r) => setTimeout(r, Math.min(9000, sectionMs(s.texto.trim(), ctx.rowsAfter?.[s.id]))));
       }
-      const missing = [...valid].filter((id) => !done.includes(id) && !ctx.filled?.has(id));
+      const missing = ctx.edit ? [] : [...valid].filter((id) => !done.includes(id) && !ctx.filled?.has(id));
       return {
-        lines: [`${done.length} secciones redactadas en el borrador`, ...(missing.length ? [`Pendientes: ${missing.join(", ")}`] : [])],
+        lines: [`${done.length} ${done.length === 1 ? "sección redactada" : "secciones redactadas"} en el borrador`, ...(missing.length ? [`Pendientes: ${missing.join(", ")}`] : [])],
         data: { escritas: done, pendientes: missing, ids_invalidos: secs.filter((s) => !valid.has(s.id)).map((s) => s.id) },
       };
     }

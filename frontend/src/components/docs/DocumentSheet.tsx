@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { Database } from "lucide-react";
 import type { Block, DocDef, DocMeta, Organization } from "@/lib/docs/types";
+import { CHARS_PER_TICK, ROW_MS, tableSections, typingMs } from "@/lib/docs/fill";
 
 export interface SheetProps {
   def: DocDef;
@@ -55,9 +56,9 @@ function WaitingCursor({ follow }: { follow?: boolean }) {
     if (follow && cursor.current) keepInView(cursor.current);
   }, [follow]);
   return (
-    <span ref={cursor} aria-hidden="true">
+    <span ref={cursor} aria-hidden="true" data-agent-focus="1">
       <span className="agent-cursor waiting" />
-      <span className="agent-badge">Agente de Indicadores · consultando el PIMS</span>
+      <span className="agent-badge">Agente PIMS</span>
     </span>
   );
 }
@@ -74,7 +75,7 @@ function TypeText({ text, live, follow }: { text: string; live: boolean; follow?
   const n = live ? shown : text.length;
   useEffect(() => {
     if (!live) return;
-    const id = setInterval(() => setN((v) => (v >= text.length ? (clearInterval(id), v) : Math.min(text.length, v + 3))), 16);
+    const id = setInterval(() => setN((v) => (v >= text.length ? (clearInterval(id), v) : Math.min(text.length, v + CHARS_PER_TICK))), 16);
     return () => clearInterval(id);
   }, [text, live]);
   // Sigue al cursor: al empezar la sección y cada vez que el texto baja de línea
@@ -86,12 +87,80 @@ function TypeText({ text, live, follow }: { text: string; live: boolean; follow?
     <>
       {text.slice(0, n)}
       {live && (
-        <span ref={cursor} className="agent-cursor" contentEditable={false} aria-hidden="true">
-          <span className="agent-flag">Agente de Indicadores</span>
+        <span ref={cursor} className="agent-cursor" contentEditable={false} aria-hidden="true" data-agent-focus={n < text.length ? "1" : undefined}>
+          <span className="agent-flag">Agente PIMS</span>
         </span>
       )}
     </>
   );
+}
+
+const bound = new WeakMap<DocDef, Map<Block, string>>();
+function boundSection(def: DocDef, b: Block) {
+  if (!bound.has(def)) bound.set(def, tableSections(def));
+  return bound.get(def)!.get(b);
+}
+
+type TableBlock = Extract<Block, { t: "table" }>;
+
+function TableView({ b, p, rows, filling = -1, rowRef }: { b: TableBlock; p: SheetProps; rows: string[][]; filling?: number; rowRef?: React.Ref<HTMLTableRowElement> }) {
+  return (
+    <div>
+      {b.caption && <div className="doc-caption">{b.caption}</div>}
+      <table className={`doc-table ${b.compactHead ? "compact-head" : ""} ${p.def.id === "plan-capacitacion" ? "italic-head" : ""}`}>
+        {b.widths && (
+          <colgroup>
+            {b.widths.map((w, i) => (
+              <col key={i} style={{ width: `${w}%` }} />
+            ))}
+          </colgroup>
+        )}
+        <thead>
+          <tr>
+            {b.head.map((h) => (
+              <th key={h}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} ref={i === filling ? rowRef : undefined} className={i === filling ? "row-filling" : undefined} data-agent-focus={i === filling ? "1" : undefined}>
+              {r.map((c, j) => (
+                <td key={j} style={b.head.length > 8 && j > 0 ? { textAlign: "center" } : undefined}>
+                  {c || "\u00a0"}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Tabla que el agente llena fila por fila cuando termina de escribir la sección que la precede */
+function FillTable({ b, p, animate, delay }: { b: TableBlock; p: SheetProps; animate: boolean; delay: number }) {
+  const [n, setN] = useState(animate ? 0 : b.rows.length);
+  const row = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (!animate) return;
+    let id: ReturnType<typeof setInterval> | undefined;
+    const t = setTimeout(() => {
+      setN(1);
+      // Llega a filas + 1 para soltar el resaltado de la última fila
+      id = setInterval(() => setN((v) => (v > b.rows.length ? (clearInterval(id), v) : v + 1)), ROW_MS);
+    }, delay);
+    return () => {
+      clearTimeout(t);
+      if (id) clearInterval(id);
+    };
+  }, [animate, delay, b.rows.length]);
+  const filling = animate && n > 0 && n <= b.rows.length ? n - 1 : -1;
+  useEffect(() => {
+    if (filling >= 0 && p.follow && row.current && filling % 4 === 0) keepInView(row.current);
+  }, [filling, p.follow]);
+  const rows = b.rows.map((r, i) => (i < n ? r : r.map(() => "")));
+  return <TableView b={b} p={p} rows={rows} filling={filling} rowRef={row} />;
 }
 
 /** Reemplaza los marcadores de la plantilla ({validez} y los [campos] del curso) con los datos de la organización */
@@ -171,39 +240,14 @@ function BlockView({ b, p, measuring }: { b: Block; p: SheetProps; measuring?: b
         </p>
       );
     }
-    case "table":
-      return (
-        <div>
-          {b.caption && <div className="doc-caption">{b.caption}</div>}
-          <table className={`doc-table ${b.compactHead ? "compact-head" : ""} ${p.def.id === "plan-capacitacion" ? "italic-head" : ""}`}>
-            {b.widths && (
-              <colgroup>
-                {b.widths.map((w, i) => (
-                  <col key={i} style={{ width: `${w}%` }} />
-                ))}
-              </colgroup>
-            )}
-            <thead>
-              <tr>
-                {b.head.map((h) => (
-                  <th key={h}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {b.rows.map((r, i) => (
-                <tr key={i}>
-                  {r.map((c, j) => (
-                    <td key={j} style={b.head.length > 8 && j > 0 ? { textAlign: "center" } : undefined}>
-                      {c || " "}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
+    case "table": {
+      const after = boundSection(p.def, b);
+      const text = after ? p.sections[after] : undefined;
+      // Tabla con datos que todavía no le toca: se ve como en la plantilla, con las filas vacías
+      if (after && !text && !measuring && !p.printing) return <TableView b={b} p={p} rows={b.rows.map((r) => r.map(() => ""))} />;
+      const animate = !!after && !measuring && !p.printing && p.activeSection === after;
+      return <FillTable key={animate ? `vivo-${text?.length}` : "fija"} b={b} p={p} animate={animate} delay={text ? typingMs(text) + 450 : 0} />;
+    }
     case "form":
       return (
         <table className="doc-form">
