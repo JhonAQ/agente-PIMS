@@ -18,9 +18,9 @@ const TOOLS: { name: string; does: string; kind: "lectura" | "borrador" | "escri
   { name: "ver_tendencia", does: "Evolución mensual y proyección", kind: "lectura" },
   { name: "cruzar_indicadores", does: "Relaciona dos módulos (incidentes × capacitación)", kind: "lectura" },
   { name: "simular_escenario", does: "Calcula «¿qué pasa si…?»", kind: "lectura" },
-  { name: "rellenar_plantilla", does: "Llena un documento del curso con los datos", kind: "borrador" },
-  { name: "guardar_foto_mensual", does: "Escribe en core_dashboardsnapshot", kind: "escritura" },
-  { name: "proponer_medida_correctiva", does: "Registra la no conformidad y avisa al Grupo 6", kind: "escritura" },
+  { name: "consultar_medidas_correctivas", does: "Revisa qué medidas están abiertas y si funcionaron", kind: "lectura" },
+  { name: "rellenar_plantilla", does: "Redacta las secciones de una plantilla con los datos", kind: "borrador" },
+  { name: "proponer_medida_correctiva", does: "Deja una propuesta; una persona la aprueba y avisa al Grupo 6", kind: "escritura" },
 ];
 
 const TABLES = ["core_dashboardtarget", "core_dashboardsnapshot", "core_riskevaluation", "core_gapannexaassessment", "core_gaprequirement", "core_document", "core_arcorequest", "core_consent", "core_incident", "core_trainingassignment", "core_securitylog"];
@@ -95,7 +95,7 @@ export function AboutView() {
                 ))}
               </div>
               <p className="text-[12.5px] leading-relaxed text-dim">
-                Usuario de base de datos de solo lectura. Los datos personales se eliminan antes de llegar al modelo (Anexo 05).
+                Usuario de base de datos de solo lectura (agente_ro), sin permiso sobre las columnas con datos personales. Lo que escribe tu pregunta también se enmascara antes de llegar al modelo (Anexo 05). La foto mensual en core_dashboardsnapshot la guarda el DPO desde Indicadores.
               </p>
             </div>
           </section>

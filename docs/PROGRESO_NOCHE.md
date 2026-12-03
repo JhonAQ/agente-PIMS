@@ -4,10 +4,7 @@ Plan completo: /home/jhonaq/.claude/plans/agile-coalescing-dolphin-of-43a779ee-2
 Regla: al reanudar, leer este archivo, seguir con la primera tarea `[ ]` y marcarla `[x]` al terminar.
 
 ## Dónde me quedé
-Agente real funcionando (gemini-3-flash-preview + 8 herramientas sobre Supabase). Probado: pregunta libre (15 s),
-informe 9.3 completo (45-75 s, 9 secciones, propone MC-2026-018), aprobar desde el panel, publicar 1.0; todo
-persistido en app.* y bitácora. Plan B: guion grabado si Gemini falla. Reset de la demo: db/reset_demo.sql.
-Falta: fase 3 (subir plantillas) y fase 5 (verificación, pulido, docs).
+Terminado. Todas las fases completas y verificadas (ver «Resumen final» al final de este archivo).
 
 ## Fase 0: preparación
 - [x] Commit del rediseño de la interfaz
@@ -47,8 +44,32 @@ Falta: fase 3 (subir plantillas) y fase 5 (verificación, pulido, docs).
 - [x] Commit de la fase 4
 
 ## Fase 5: verificación y pulido
-- [ ] tsc, lint y build sin errores
-- [ ] Recorrido E2E en Playwright (claro, oscuro, móvil) con Gemini real
-- [ ] Correcciones visuales
-- [ ] README, guion de demo de 15 min, LEEME_PLAN_GRUPO8.md
-- [ ] Resumen final en este archivo y borrar el cron
+- [x] tsc, lint y build sin errores
+- [x] Recorrido E2E en Playwright (claro, oscuro, móvil) con Gemini real
+- [x] Correcciones visuales
+- [x] README, guion de demo de 15 min, LEEME_PLAN_GRUPO8.md
+- [x] Resumen final en este archivo y borrar el cron
+
+
+## Resumen final (3 dic 2026)
+
+**Hecho y verificado**
+- Fase 1: recreaciones fieles de las 4 plantillas del curso, exportables a PDF y .docx (comparadas con los originales).
+- Fase 2: pantalla Organización (logo, código, cargos) guardada en `app.organizacion`.
+- Fase 3: subir plantillas .docx; se convierten a nuestro formato, con vista previa, y el agente las redacta.
+- Fase 4: base del PIMS en Supabase con datos sintéticos; 20 indicadores en vivo con SQL; agente real con Gemini
+  y 8 herramientas; medidas, documentos, bitácora y foto mensual persistidos; plan B automático.
+- Fase 5: `tsc`, `eslint` y `next build` sin errores. Recorridos en Playwright (claro, oscuro y móvil) sin errores
+  de consola: informe 9.3 completo con Gemini (45-75 s), aprobación, publicación, pregunta desde un indicador,
+  foto del mes, subida de plantilla. README, guion de 15 min y LEEME del grupo actualizados.
+- La demo quedó reiniciada con `db/reset_demo.sql`.
+
+**Riesgos para la presentación**
+- Cuota gratuita de Gemini: si se agota, el plan B se activa solo y lo avisa en el panel.
+- `gemini-3-flash-preview` es un modelo preliminar; hay respaldo automático a otros modelos.
+- Next.js 16.4.2 muestra un aviso de seguridad: conviene actualizar después de la presentación, no antes.
+- Las cifras por área del guion grabado (plan B) difieren un poco de las de la base (Matrícula 25 % frente a 41 %).
+
+**Para Jhonatan**
+- Ensayar con `docs/GUION_DEMO_15MIN.md` y correr `db/reset_demo.sql` antes de presentar.
+- Pasar los valores de `.env.local` al grupo por un canal privado.

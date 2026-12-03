@@ -1,36 +1,72 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Agente de Indicadores del PIMS (Grupo 8)
 
-## Getting Started
+Aplicación Next.js que mide el desempeño del PIMS de la UNSA según ISO/IEC 27701:2025 y la Ley N.° 29733.
+Calcula los 20 indicadores del PIMS desde la base de datos, explica por qué cambian, redacta los documentos
+del curso sobre nuestras recreaciones de las plantillas y propone medidas correctivas que una persona aprueba.
 
-First, run the development server:
+Cláusulas que cubre: 6.2 (objetivos), 9.1 (seguimiento y medición), 9.3 (revisión por la dirección) y
+10.2 (no conformidad y acción correctiva).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Arquitectura
+
+```mermaid
+flowchart LR
+  UI["Interfaz Next.js<br/>Resumen, Indicadores, Acciones,<br/>Documentos, Organización"]
+  API["Rutas /api<br/>indicadores, agent (SSE), acciones,<br/>documentos, plantillas, foto, bitácora"]
+  AG["Agente<br/>Gemini + 8 herramientas"]
+  RO[("Supabase · esquema demo<br/>PIMS Gestitel<br/>rol agente_ro: solo lectura,<br/>sin columnas con datos personales")]
+  APP[("Supabase · esquema app<br/>organización, plantillas, documentos,<br/>medidas, bitácora<br/>rol agente_app")]
+  UI --> API
+  API --> AG
+  AG -->|SQL de solo lectura| RO
+  API -->|lectura y escritura propia| APP
+  API -->|foto mensual, tras confirmar| RO
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Los 20 indicadores se calculan con SQL determinista (`src/lib/indicadores/sql.ts`). El modelo nunca inventa cifras: las pide a las herramientas.
+- El modelo solo recibe conteos y agregados. El rol `agente_ro` no tiene permiso sobre las columnas con datos personales, y la pregunta del usuario se enmascara (DNI, correo, teléfono) antes de enviarla (Anexo 05).
+- `proponer_medida_correctiva` solo deja una propuesta; registrarla requiere la aprobación del DPO en la interfaz.
+- Plan B: si Gemini no responde o se agota la cuota, el agente lo avisa y reproduce una ejecución grabada con los mismos datos.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Cómo levantarlo
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Requisitos: Node 22 o superior, pnpm y acceso a la base del PIMS en Supabase.
 
-## Learn More
+```bash
+cd frontend
+pnpm install
+cp .env.example .env.local   # completar los valores (no se suben a git)
+pnpm dev -p 3100             # http://localhost:3100
+```
 
-To learn more about Next.js, take a look at the following resources:
+Variables de `.env.local` (solo los nombres; los valores los tiene el grupo):
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Variable | Para qué |
+| --- | --- |
+| `GEMINI_API_KEY`, `GEMINI_API_KEY_BACKUP` | Claves de Gemini; la segunda se usa si la primera falla |
+| `GEMINI_AGENT_MODEL` | Opcional. Modelo del agente (por defecto `gemini-3-flash-preview`, con respaldo automático) |
+| `DATABASE_URL` | Conexión con el rol `agente_ro` (pooler de Supabase) |
+| `DATABASE_URL_APP` | Conexión con el rol `agente_app` (esquema `app` y foto mensual) |
+| `PIMS_ADMIN_PASSWORD` | Solo para los scripts de `db/` (no lo usa la aplicación) |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Sin `DATABASE_URL` la aplicación funciona con los datos de demostración del catálogo y lo indica en la barra lateral.
 
-## Deploy on Vercel
+## Base de datos
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Archivo | Qué hace |
+| --- | --- |
+| `db/seed_unsa.sql` | Datos sintéticos de la UNSA en el esquema `demo` (fechas relativas a hoy) |
+| `db/01_app_y_permisos.sql` | Esquema `app` y permisos de los roles `agente_ro` y `agente_app` |
+| `db/reset_demo.sql` | Deja la demostración en su estado inicial (correr antes de presentar) |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+psql "<conexión de pims_admin>" -f db/reset_demo.sql
+```
+
+## Comprobaciones
+
+```bash
+npx tsc --noEmit
+npx eslint src
+npx next build
+```

@@ -2,6 +2,10 @@
 
 Repositorio del Trabajo de Investigación Formativa (TIF) para el curso de **Auditoría de Sistemas** (UNSA).
 
+> **Entrega final: Agente de Indicadores del PIMS.** La aplicación está en `frontend/` (cómo levantarla y
+> arquitectura en `frontend/README.md`). Guion de la demostración: `docs/GUION_DEMO_15MIN.md`.
+> Scripts de base de datos: `db/`. Lo que sigue describe la primera entrega (skill `lpdp-auditor`).
+
 Este proyecto implementa un **Agente y Skill de Inteligencia Artificial especializado (`lpdp-auditor`)** para la fiscalización y auditoría técnica de cumplimiento de un **Sistema de Gestión de Privacidad de la Información (PIMS)**, fundamentado en la **Ley de Protección de Datos Personales de Perú (Ley N° 29733)**, su Reglamento (**D.S. N° 003-2013-JUS**), la Directiva de Seguridad (**R.D. N° 019-2013-JUS**) y estándares internacionales como **ISO/IEC 27701**.
 
 ---

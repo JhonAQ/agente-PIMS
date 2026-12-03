@@ -95,9 +95,9 @@ export function IndicatorsView() {
                     className="cursor-pointer border-t border-line transition-colors hover:bg-subtle/70 focus-visible:bg-subtle"
                   >
                     <td className="py-3 pr-3">{k.name}</td>
-                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatKpi(k.value, k.unit)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums text-dim">{(k.lowerIsBetter ? "≤ " : "≥ ") + formatKpi(k.target, k.unit)}</td>
-                    <td className="px-3 py-3 text-right text-[13.5px]">
+                    <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums">{formatKpi(k.value, k.unit)}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-dim">{(k.lowerIsBetter ? "≤ " : "≥ ") + formatKpi(k.target, k.unit)}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-right text-[13.5px]">
                       <Delta k={k} />
                     </td>
                     <td className="px-3 py-3">
