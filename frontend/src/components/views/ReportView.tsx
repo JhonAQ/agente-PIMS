@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, Crosshair, ChevronDown, Download, Eye, FileDown, PenLine, Printer, Upload } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Crosshair, ChevronDown, Download, Eye, FileDown, PenLine, Printer, Upload } from "lucide-react";
 import { useAgent } from "@/components/agent/AgentProvider";
 import { DocumentPages } from "@/components/docs/DocumentSheet";
 import { AgentPointer } from "@/components/docs/AgentPointer";
@@ -78,6 +78,21 @@ export function ReportView() {
     };
   }, [live]);
 
+  // Dónde está el agente respecto de la vista, para el aviso «Agente PIMS está en 3.4 ↓»
+  const [where, setWhere] = useState<"arriba" | "abajo" | "visible">("visible");
+  useEffect(() => {
+    if (!live || follow) return;
+    const id = setInterval(() => {
+      const el = document.querySelector<HTMLElement>(".sheet-page .doc-agent.live");
+      const box = document.getElementById("main-scroll");
+      if (!el || !box) return;
+      const r = el.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      setWhere(r.bottom < b.top ? "arriba" : r.top > b.bottom ? "abajo" : "visible");
+    }, 300);
+    return () => clearInterval(id);
+  }, [live, follow]);
+
   const isForm = openDocId.startsWith("mc:");
   const record = doc(openDocId);
   const def = useMemo(() => buildDoc(openDocId, { org, kpis: KPIS, actions, templates }), [openDocId, org, actions, KPIS, templates]);
@@ -109,6 +124,8 @@ export function ReportView() {
   const docStatus = isForm ? (action?.status === "propuesta" ? "borrador" : "publicado") : record.status;
   const meta = buildMeta(def, org, history, docStatus);
   const writing = writingDoc === openDocId && status === "running";
+  const liveId = activeSection ?? def.agentSections.find((x) => !record.sections[x.id])?.id;
+  const sectionNo = def.agentSections.find((x) => x.id === liveId)?.title.match(/^\d+(\.\d+)*/)?.[0] ?? "";
   const total = def.agentSections.length;
   const filled = def.agentSections.filter((s) => record.sections[s.id]).length;
   const hasDraft = isForm || filled > 0 || record.status !== "vacio";
@@ -223,7 +240,10 @@ export function ReportView() {
               onClick={() => setFollow(true)}
               className="rise pointer-events-auto inline-flex items-center gap-2 rounded-full bg-ai px-3.5 py-1.5 text-[12.5px] font-medium text-white shadow-md hover:opacity-90"
             >
-              <Crosshair size={14} /> Seguir al agente
+              <Crosshair size={14} />
+              Agente PIMS está en {sectionNo || "el documento"}
+              {where === "arriba" ? <ArrowUp size={14} /> : where === "abajo" ? <ArrowDown size={14} /> : null}
+              <span className="opacity-80">· Seguir</span>
             </button>
           )}
         </div>

@@ -8,16 +8,17 @@ import { createPortal } from "react-dom";
 // y se desliza hasta allí con un pequeño vaivén. No captura clics.
 
 function target(): { x: number; y: number } | null {
-  const el =
-    document.querySelector<HTMLElement>(".sheet-page [data-agent-focus='1']") ??
-    document.querySelector<HTMLElement>(".sheet-page .agent-cursor") ??
-    document.querySelector<HTMLElement>(".sheet-page .doc-agent.live");
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  if (el.tagName === "TR") return { x: r.left + r.width * 0.62, y: r.top + r.height * 0.6 };
-  if (el.classList.contains("doc-agent")) return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 };
-  // Junto al cursor de texto, un poco abajo y a la derecha, como la mano de quien escribe
-  return { x: r.right + 14, y: r.bottom + 10 };
+  // Llenando una tabla: baja fila por fila. Si no, queda quieto en el margen derecho de la sección en curso,
+  // como la mano de alguien que escribe con el teclado.
+  const row = document.querySelector<HTMLElement>(".sheet-page tr[data-agent-focus='1']");
+  if (row) {
+    const r = row.getBoundingClientRect();
+    return { x: r.left + r.width * 0.62, y: r.top + r.height * 0.55 };
+  }
+  const block = document.querySelector<HTMLElement>(".sheet-page .doc-agent.live");
+  if (!block) return null;
+  const r = block.getBoundingClientRect();
+  return { x: r.right + 16, y: r.top + Math.min(26, r.height * 0.5) };
 }
 
 export function AgentPointer({ active }: { active: boolean }) {
@@ -42,19 +43,22 @@ export function AgentPointer({ active }: { active: boolean }) {
       if (t) goal = t;
       if (goal) {
         const b = box?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight, left: 0, right: innerWidth };
+        // Fuera de la vista: el puntero se oculta en vez de quedarse pegado al borde
+        const visible = goal.y > b.top + 4 && goal.y < b.bottom - 24;
         const wob = reduce ? 0 : 1;
-        const gx = Math.min(b.right - 140, Math.max(b.left + 8, goal.x + wob * Math.sin(now / 520) * 5));
-        const gy = Math.min(b.bottom - 28, Math.max(b.top + 8, goal.y + wob * Math.cos(now / 690) * 4));
+        const gx = Math.min(b.right - 120, goal.x + wob * Math.sin(now / 900) * 4);
+        const gy = goal.y + wob * Math.cos(now / 1150) * 3;
         if (x < 0) {
-          // Entra desde el borde derecho del documento
-          x = b.right - 160;
-          y = b.top + 120;
+          x = gx + 60;
+          y = gy + (box?.scrollTop ?? 0) - 30;
         }
-        const k = reduce ? 1 : 0.09;
+        // Se mueve en coordenadas del documento: al desplazar la vista viaja con el papel, sin quedarse atrás
+        const sc = box?.scrollTop ?? 0;
+        const k = reduce ? 1 : 0.08;
         x += (gx - x) * k;
-        y += (gy - y) * k;
-        el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-        el.style.opacity = "1";
+        y += (gy + sc - y) * k;
+        el.style.transform = `translate3d(${x}px, ${y - sc}px, 0)`;
+        el.style.opacity = visible ? "1" : "0";
       }
       raf = requestAnimationFrame(tick);
     };

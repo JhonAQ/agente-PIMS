@@ -43,10 +43,10 @@ function keepInView(el: HTMLElement) {
   if (!box) return;
   const r = el.getBoundingClientRect();
   const b = box.getBoundingClientRect();
-  const top = b.top + b.height * 0.18;
-  const bottom = b.top + b.height * 0.68;
+  const top = b.top + b.height * 0.08;
+  const bottom = b.top + b.height * 0.85;
   if (r.top >= top && r.bottom <= bottom) return;
-  box.scrollBy({ top: r.top - (b.top + b.height * 0.4), behavior: "smooth" });
+  box.scrollBy({ top: r.top - (b.top + b.height * 0.3), behavior: "smooth" });
 }
 
 /** Cursor del agente esperando en la próxima sección mientras consulta los datos */
@@ -56,10 +56,7 @@ function WaitingCursor({ follow }: { follow?: boolean }) {
     if (follow && cursor.current) keepInView(cursor.current);
   }, [follow]);
   return (
-    <span ref={cursor} aria-hidden="true" data-agent-focus="1">
-      <span className="agent-cursor waiting" />
-      <span className="agent-badge">Agente PIMS</span>
-    </span>
+    <span ref={cursor} className="agent-cursor waiting" aria-hidden="true" />
   );
 }
 
@@ -87,9 +84,7 @@ function TypeText({ text, live, follow }: { text: string; live: boolean; follow?
     <>
       {text.slice(0, n)}
       {live && (
-        <span ref={cursor} className="agent-cursor" contentEditable={false} aria-hidden="true" data-agent-focus={n < text.length ? "1" : undefined}>
-          <span className="agent-flag">Agente PIMS</span>
-        </span>
+        <span ref={cursor} className="agent-cursor" contentEditable={false} aria-hidden="true" />
       )}
     </>
   );
@@ -208,7 +203,7 @@ function BlockView({ b, p, measuring }: { b: Block; p: SheetProps; measuring?: b
       const live = !measuring && p.activeSection === b.id;
       if (!text)
         return (
-          <p className={`doc-p doc-pending ${live ? "doc-agent live" : ""}`}>
+          <p className={`doc-p doc-pending ${live ? "doc-agent live" : ""}`} title={live ? "Agente PIMS está consultando los datos" : undefined}>
             {live && <WaitingCursor follow={p.follow} />}[{b.hint}: lo redacta el Agente de Indicadores con datos del PIMS]
           </p>
         );
@@ -216,6 +211,7 @@ function BlockView({ b, p, measuring }: { b: Block; p: SheetProps; measuring?: b
       return (
         <p
           className={`doc-p doc-agent ${live ? "live" : ""}`}
+          title={live ? "Agente PIMS está escribiendo" : undefined}
           contentEditable={editable}
           suppressContentEditableWarning
           onBlur={editable ? (e) => p.onEditSection?.(b.id, e.currentTarget.innerText.trim()) : undefined}
