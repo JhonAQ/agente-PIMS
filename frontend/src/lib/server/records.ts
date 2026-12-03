@@ -10,7 +10,8 @@ type ActionRow = { id: string; kpi_key: string; estado: CorrectiveAction["status
 async function ensureSeeded() {
   const rows = await appGet<{ n: string }>("SELECT count(*)::text n FROM app.medida_correctiva");
   if (rows && rows[0].n === "0") {
-    for (const a of INITIAL_ACTIONS) {
+    // Solo las medidas de meses anteriores (cerrada y en curso). Las propuestas de este mes las crea «Analizar el mes».
+    for (const a of INITIAL_ACTIONS.filter((x) => x.status !== "propuesta")) {
       const { id, kpi, status, ...datos } = a;
       await appRun("INSERT INTO app.medida_correctiva (id, kpi_key, estado, datos) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING", [id, kpi, status, JSON.stringify(datos)]);
     }
@@ -20,7 +21,7 @@ async function ensureSeeded() {
 export async function listActions(): Promise<{ source: "pims" | "demo"; actions: CorrectiveAction[] }> {
   await ensureSeeded();
   const rows = await appGet<ActionRow>("SELECT id, kpi_key, estado, datos FROM app.medida_correctiva ORDER BY id DESC");
-  if (!rows) return { source: "demo", actions: INITIAL_ACTIONS };
+  if (!rows) return { source: "demo", actions: INITIAL_ACTIONS.filter((x) => x.status !== "propuesta") };
   return { source: "pims", actions: rows.map((r) => ({ ...r.datos, id: r.id, kpi: r.kpi_key, status: r.estado }) as CorrectiveAction) };
 }
 
@@ -37,13 +38,25 @@ export async function proposeAction(a: Omit<CorrectiveAction, "id" | "status" | 
   const existing = (await listActions()).actions.find((x) => x.kpi === a.kpi && (x.status === "propuesta" || x.status === "en_curso"));
   if (existing) return existing;
   const max = await appGet<{ n: string | null }>("SELECT max(substring(id from 'MC-2026-(\\d+)')::int)::text n FROM app.medida_correctiva");
-  const next = `MC-2026-${String(Number(max?.[0]?.n ?? 17) + 1).padStart(3, "0")}`;
+  const next = `MC-2026-${String(Math.max(Number(max?.[0]?.n ?? 0), 17) + 1).padStart(3, "0")}`;
   const created = new Date().toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric" });
   const action: CorrectiveAction = { ...a, id: next, status: "propuesta", created };
   const { id, kpi, status, ...datos } = action;
   const ok = await appRun("INSERT INTO app.medida_correctiva (id, kpi_key, estado, datos) VALUES ($1, $2, $3, $4)", [id, kpi, status, JSON.stringify(datos)]);
   if (ok) await logEvent(`Propuso la medida correctiva ${id}: ${a.title}`, "Agente · espera aprobación");
   return ok ? action : null;
+}
+
+/** Registra una propuesta ya definida (análisis mensual de la demostración). Devuelve null si ya existía. */
+export async function proposeFixed(a: CorrectiveAction): Promise<CorrectiveAction | null> {
+  await ensureSeeded();
+  const created = new Date().toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Lima" });
+  const action: CorrectiveAction = { ...a, status: "propuesta", created };
+  const { id, kpi, status, ...datos } = action;
+  const rows = await appGet<{ id: string }>("INSERT INTO app.medida_correctiva (id, kpi_key, estado, datos) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING id", [id, kpi, status, JSON.stringify(datos)]);
+  if (!rows?.length) return null;
+  await logEvent(`Propuso la medida correctiva ${id}: ${a.title}`, "Agente · espera aprobación");
+  return action;
 }
 
 export interface DocRow {

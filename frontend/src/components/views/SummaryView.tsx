@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ArrowDownRight, ArrowUpRight, FileText } from "lucide-react";
+import { ArrowRight, ArrowDownRight, ArrowUpRight, FileText, Sparkles } from "lucide-react";
 import { REPORT_ID, useAgent } from "@/components/agent/AgentProvider";
 import { formatKpi, formatNum } from "@/lib/indicadores/catalog";
 import { Button, Sparkline, StatePill } from "@/components/ui/primitives";
@@ -32,7 +32,9 @@ const ISSUES = [
 
 
 export function SummaryView() {
-  const { openEvidence, openAction, actions, prepareDoc, openDoc, reportStatus, setView, kpis: KPIS, dataSource } = useAgent();
+  const { openEvidence, openAction, actions, prepareDoc, openDoc, reportStatus, setView, kpis: KPIS, dataSource, analyzeMonth, status: runStatus } = useAgent();
+  // El mes está analizado cuando existen las medidas que propuso el agente al revisar los indicadores
+  const analyzed = ISSUES.some((it) => actions.some((a) => a.id === it.action));
   const byKey = (k: string) => KPIS.find((x) => x.key === k)!;
   const global = byKey("compliance_global");
   const n = (s: string) => KPIS.filter((k) => k.state === s).length;
@@ -71,7 +73,27 @@ export function SummaryView() {
 
       {/* Problemas */}
       <section className="mt-10">
-        <h2 className="text-[16px] font-semibold">Lo que necesita una decisión</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[16px] font-semibold">Lo que necesita una decisión</h2>
+          {analyzed && (
+            <button onClick={analyzeMonth} disabled={runStatus === "running"} className="text-[13px] font-medium text-dim hover:text-ink hover:underline disabled:opacity-50">
+              Volver a analizar
+            </button>
+          )}
+        </div>
+        {!analyzed ? (
+          <div className="mt-3 flex flex-col items-start gap-3 rounded-lg border border-dashed border-line px-5 py-6 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="text-[15px] font-medium">Diciembre aún no se analizó</div>
+              <p className="mt-1 max-w-[560px] text-[13.5px] leading-relaxed text-dim">
+                Los indicadores ya están calculados. El agente revisa los críticos, busca la causa y propone una medida correctiva para cada uno; tú las apruebas o rechazas.
+              </p>
+            </div>
+            <Button variant="primary" onClick={analyzeMonth} disabled={runStatus === "running"}>
+              <Sparkles size={15} /> {runStatus === "running" ? "Analizando…" : "Analizar el mes"}
+            </Button>
+          </div>
+        ) : (
         <ol className="mt-3 divide-y divide-line border-y border-line">
           {ISSUES.map((it, i) => {
             const k = byKey(it.kpi);
@@ -118,6 +140,7 @@ export function SummaryView() {
             );
           })}
         </ol>
+        )}
       </section>
 
       <div className="mt-10 grid gap-8 md:grid-cols-2">

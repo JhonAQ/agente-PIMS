@@ -2,7 +2,8 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI, type Content, type Part } from "@google/genai";
 import type { AgentEvent } from "@/lib/agent/events";
-import { DEMO_PROMPT, DEMO_SCRIPT, DOC_SCRIPTS, quickScript } from "@/lib/agent/demoRun";
+import { ANALYSIS_PROMPT, DEMO_PROMPT, DEMO_SCRIPT, DOC_SCRIPTS, quickScript } from "@/lib/agent/demoRun";
+import { runAnalysis } from "./analysis";
 import { buildDoc, DEFAULT_ORG } from "@/lib/docs/templates";
 import { KPIS, evaluateList } from "@/lib/indicadores/catalog";
 import { INITIAL_ACTIONS } from "@/lib/agent/demoData";
@@ -241,6 +242,7 @@ const clean = (t: string) => t.replace(/<\|[^>\n]*\|?>?/g, "").replace(/\n{3,}/g
 
 /** Ejecuta el agente y emite el contrato de eventos (el mismo que consume la interfaz) */
 export async function runAgent(req: AgentRequest, emit: (ev: AgentEvent) => void, signal?: AbortSignal) {
+  if (req.prompt === ANALYSIS_PROMPT) return runAnalysis(emit, signal);
   const org = { ...DEFAULT_ORG, ...(req.org ?? {}) };
   // Documento destino: el que se redacta (docId) o el que está abierto, para ediciones pedidas en el chat
   const editId = !req.docId && req.openDoc?.id && !req.openDoc.id.startsWith("mc:") ? req.openDoc.id : undefined;

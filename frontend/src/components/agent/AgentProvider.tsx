@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { AgentEvent, ToolCall } from "@/lib/agent/events";
-import { DEMO_PROMPT, DEMO_SCRIPT, DOC_SCRIPTS, quickScript } from "@/lib/agent/demoRun";
+import { ANALYSIS_PROMPT, DEMO_PROMPT, DEMO_SCRIPT, DOC_SCRIPTS, quickScript } from "@/lib/agent/demoRun";
 import type { DocDef, HistoryEntry, Organization } from "@/lib/docs/types";
 import { DEFAULT_ORG } from "@/lib/docs/templates";
 import { KPIS, MONTHS, evaluateList, type EvaluatedKpi, type KpiWithHistory } from "@/lib/indicadores/catalog";
@@ -50,6 +50,8 @@ interface AgentState {
   openDocId: string;
   openDoc: (id: string) => void;
   prepareDoc: (id: string) => void;
+  /** «Analizar el mes»: el agente revisa los indicadores y propone las medidas del mes */
+  analyzeMonth: () => void;
   publishDoc: (id: string) => void;
   editSection: (docId: string, sectionId: string, text: string) => void;
   writingDoc: string | null;
@@ -506,6 +508,8 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
     [start],
   );
 
+  const analyzeMonth = useCallback(() => void start(ANALYSIS_PROMPT, null, []), [start]);
+
   const run = useCallback(
     (prompt?: string, opts?: { report?: boolean }) => {
       const text = prompt?.trim() || DEMO_PROMPT;
@@ -544,6 +548,7 @@ export function AgentProvider({ children }: { children: React.ReactNode }) {
         openDocId,
         openDoc,
         prepareDoc,
+        analyzeMonth,
         publishDoc,
         editSection,
         writingDoc,

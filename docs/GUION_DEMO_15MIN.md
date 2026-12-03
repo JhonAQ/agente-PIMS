@@ -26,7 +26,12 @@ seguir este guion. Los tiempos son acumulados.
 ## 1:30 a 3:30. Resumen
 
 - El cumplimiento global está en **63,4 %**, calculado en vivo desde la base del PIMS (dice la hora del cálculo).
-- Tres problemas explican la caída: consentimientos vencidos, capacitación y documentos vencidos.
+- «Diciembre aún no se analizó»: clic en **Analizar el mes**. En el panel se ve al agente consultar los 20
+  indicadores, revisar las medidas abiertas, desglosar los críticos y **proponer 4 medidas** (MC-2026-014 a 017).
+  Las 2 medidas que ya existían (MC-2026-009 cerrada y MC-2026-011 en curso) son de revisiones anteriores.
+- Aparecen los problemas que explican la caída: consentimientos vencidos, capacitación y documentos vencidos.
+- Orden recomendado: **analizar → aprobar o rechazar las medidas → preparar el informe**, así el informe
+  refleja las decisiones.
 - Clic en **Ver evidencia** de un problema: se ve la consulta SQL exacta, el rol `agente_ro` y el tiempo.
   Mensaje clave: **las cifras no las inventa el modelo, salen de SQL determinista**.
 

@@ -3,6 +3,9 @@
 
 import type { AgentEvent } from "./events";
 
+/** Pedido del botón «Analizar el mes» en Resumen */
+export const ANALYSIS_PROMPT = "Analiza los indicadores de diciembre y propón medidas correctivas para los críticos sin medida abierta.";
+
 export const DEMO_PROMPT =
   "Prepara la revisión por la dirección de diciembre para el Rector. Quiero saber qué está peor que el mes pasado y qué decisiones hay que pedirle.";
 
