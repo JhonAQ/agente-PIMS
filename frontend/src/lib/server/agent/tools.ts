@@ -5,6 +5,7 @@ import { KPI_SQL } from "@/lib/indicadores/sql";
 import { getKpis } from "@/lib/server/indicadores";
 import { hasDb, timed } from "@/lib/server/db";
 import { listActions, proposeAction } from "@/lib/server/records";
+import { gestitelKpis, gestitelRecurso, hasGestitel, RECURSOS } from "@/lib/server/gestitel";
 import type { AgentEvent, ToolKind } from "@/lib/agent/events";
 import { sectionMs } from "@/lib/docs/fill";
 
@@ -34,6 +35,8 @@ export interface ToolResult {
 }
 
 const KIND: Record<string, ToolKind> = {
+  gestitel_indicadores: "read",
+  gestitel_registros: "read",
   consultar_indicadores: "read",
   detalle_indicador: "read",
   ver_tendencia: "read",
@@ -49,6 +52,33 @@ const KPI_KEYS = Object.keys(KPI_SQL);
 
 export const DECLARATIONS: FunctionDeclaration[] = [
   {
+    name: "gestitel_indicadores",
+    description:
+      "Lee en vivo, por la API REST de GESTITEL (el PIMS común del curso, donde trabajan todos los agentes), los indicadores que calcula el propio PIMS con su meta, semáforo y explicación. Úsala primero para saber el estado ACTUAL del PIMS.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        dominio: { type: Type.STRING, enum: ["todos", "riesgo", "cumplimiento", "privacidad"] },
+        estado: { type: Type.STRING, enum: ["todos", "rojo", "ambar", "verde"], description: "Filtra por semáforo" },
+      },
+    },
+  },
+  {
+    name: "gestitel_registros",
+    description:
+      "Lee por la API de GESTITEL los registros de un módulo (los que cargan los otros grupos) y devuelve conteos agrupados y filas SIN datos personales. Sirve para encontrar la causa de un indicador: p. ej. auditorias (acciones vencidas por oficina), documentos (por estado y grupo), solicitudes_arco (plazos), incidentes (días de resolución), consentimientos, riesgos, brechas, activos, procesos.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        recurso: { type: Type.STRING, enum: Object.keys(RECURSOS) },
+        campo: { type: Type.STRING, description: "Opcional: campo de la fila por el que filtrar (p. ej. estado)" },
+        valor: { type: Type.STRING, description: "Opcional: texto que debe contener ese campo" },
+        max_filas: { type: Type.INTEGER, description: "Filas a devolver (por defecto 15, máximo 40)" },
+      },
+      required: ["recurso"],
+    },
+  },
+  {
     name: "consultar_indicadores",
     description: "Calcula en vivo los 20 indicadores del PIMS y los compara con su meta y con el mes anterior. Úsala primero para cualquier pregunta sobre el estado del PIMS.",
     parameters: {
@@ -63,12 +93,14 @@ export const DECLARATIONS: FunctionDeclaration[] = [
   },
   {
     name: "ver_tendencia",
-    description: "Devuelve la serie de los últimos 6 meses de uno o más indicadores, el cambio promedio por mes y una proyección lineal.",
+    description:
+      "Devuelve la serie mensual de uno o más indicadores, el cambio promedio por mes y una proyección lineal. Por defecto los últimos 6 meses; el PIMS guarda fotos mensuales desde enero de 2023, así que para comparar años usa meses_atras hasta 48 (incluye el promedio de cada año).",
     parameters: {
       type: Type.OBJECT,
       properties: {
         kpis: { type: Type.ARRAY, items: { type: Type.STRING, enum: KPI_KEYS } },
         proyectar_meses: { type: Type.INTEGER, description: "Meses a proyectar (0 a 6)" },
+        meses_atras: { type: Type.INTEGER, description: "Cuántos meses de historia devolver (6 a 48). 6 por defecto" },
       },
       required: ["kpis"],
     },
@@ -269,6 +301,54 @@ async function kpisNow() {
 
 export async function runTool(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
   switch (name) {
+    case "gestitel_indicadores": {
+      if (!hasGestitel()) return { lines: ["GESTITEL no está configurado"], data: { error: "Faltan GESTITEL_USER y GESTITEL_PASSWORD en el servidor" } };
+      try {
+        const d = await gestitelKpis((args.dominio as "todos") || "todos");
+        const map: Record<string, string> = { rojo: "red", ambar: "amber", verde: "green" };
+        const f = (args.estado as string) || "todos";
+        const list = d.kpis.filter((k) => f === "todos" || k.status === map[f]);
+        const n = (s: string) => d.kpis.filter((k) => k.status === s).length;
+        const fmt = (v: number | null, u: string) => (v == null ? "sin dato" : u === "percent" ? `${v} %` : u === "days" ? `${v} días` : String(v));
+        return {
+          ms: d.ms,
+          lines: [`${d.kpis.length} indicadores leídos de GESTITEL (API REST)`, `${n("red")} en rojo · ${n("amber")} en ámbar · ${n("green")} en verde`],
+          data: {
+            fuente: "GESTITEL unsa.27k.pe, API REST, cuenta de solo lectura del Agente de Indicadores",
+            calculado: d.generado,
+            semaforos: d.semaforos.map((s) => ({ dominio: s.label, estado: s.status, detalle: s.detail })),
+            indicadores: list.map((k) => ({
+              clave: k.key,
+              nombre: k.label,
+              dominio: k.domain,
+              valor: fmt(k.value, k.unit),
+              meta: (k.direction === "down" ? "≤ " : "≥ ") + fmt(k.target, k.unit),
+              umbral_alerta: fmt(k.warning, k.unit),
+              semaforo: k.status,
+              explicacion: k.caption,
+            })),
+          },
+        };
+      } catch (e) {
+        return { lines: ["No se pudo leer GESTITEL"], data: { error: (e as Error).message } };
+      }
+    }
+    case "gestitel_registros": {
+      if (!hasGestitel()) return { lines: ["GESTITEL no está configurado"], data: { error: "Faltan GESTITEL_USER y GESTITEL_PASSWORD en el servidor" } };
+      try {
+        const filtro = args.campo && args.valor ? { [String(args.campo)]: String(args.valor) } : undefined;
+        const d = await gestitelRecurso(String(args.recurso), filtro);
+        const max = Math.min(Math.max(Number(args.max_filas) || 15, 1), 40);
+        const top = Object.entries(Object.values(d.conteos)[0] ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(" · ");
+        return {
+          ms: d.ms,
+          lines: [`${d.titulo}: ${d.total} registros leídos de GESTITEL`, ...(top ? [top] : []), "Sin datos personales (lista blanca de campos)"],
+          data: { fuente: "GESTITEL unsa.27k.pe, API REST", recurso: d.titulo, total: d.total, conteos: d.conteos, filas: d.filas.slice(0, max), filas_omitidas: Math.max(0, d.total - max) },
+        };
+      } catch (e) {
+        return { lines: ["No se pudo leer GESTITEL"], data: { error: (e as Error).message } };
+      }
+    }
     case "consultar_indicadores": {
       const t = Date.now();
       const d = await kpisNow();
@@ -320,17 +400,42 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
     case "ver_tendencia": {
       const keys = ((args.kpis as string[]) ?? []).filter((x) => KPI_SQL[x]);
       const n = Math.max(0, Math.min(6, Number(args.proyectar_meses ?? 3)));
+      const back = Math.max(6, Math.min(48, Number(args.meses_atras ?? 6)));
       const d = await kpisNow();
+      // Historia larga: se lee directo de las fotos mensuales del tablero (core_dashboardsnapshot)
+      let long: { m: string; kpi_key: string; value: string }[] = [];
+      let ms = 0;
+      if (back > 6 && hasDb()) {
+        const r = await timed<{ m: string; kpi_key: string; value: string }>(
+          `SELECT to_char(month, 'YYYY-MM') m, kpi_key, value FROM demo.core_dashboardsnapshot
+           WHERE has_data AND kpi_key = ANY($1) AND month >= date_trunc('month', now()) - make_interval(months => $2) AND month < date_trunc('month', now()) ORDER BY month`,
+          [keys, back - 1],
+        );
+        long = r.rows;
+        ms = r.ms;
+      }
       const out = keys.map((key) => {
         const k = d.evaluated.find((x) => x.key === key)!;
-        const h = k.history.filter((v) => Number.isFinite(v));
-        const slope = h.length > 1 ? (h[h.length - 1] - h[0]) / (h.length - 1) : 0;
+        const rows = long.filter((r) => r.kpi_key === key);
+        const meses = rows.length ? [...rows.map((r) => r.m), "actual"] : d.months;
+        const h = rows.length ? [...rows.map((r) => Number(r.value)), k.value] : k.history.filter((v) => Number.isFinite(v));
+        // La pendiente y la proyección usan solo los últimos 6 puntos (lo reciente), aunque se pida más historia
+        const last = h.slice(-6);
+        const slope = last.length > 1 ? (last[last.length - 1] - last[0]) / (last.length - 1) : 0;
         const proj = Array.from({ length: n }, (_, i) => Math.round((h[h.length - 1] + slope * (i + 1)) * 10) / 10);
         const monthsToTarget = slope && (k.lowerIsBetter ? slope < 0 : slope > 0) ? Math.ceil(Math.abs((k.target - k.value) / slope)) : null;
-        return { clave: key, nombre: k.name, meses: d.months, serie: h, cambio_promedio_mensual: Math.round(slope * 100) / 100, proyeccion: proj, meses_para_llegar_a_la_meta: k.state === "ok" ? 0 : monthsToTarget, meta: k.target };
+        const byYear: Record<string, number> = {};
+        if (rows.length) {
+          for (const y of [...new Set(rows.map((r) => r.m.slice(0, 4)))]) {
+            const v = rows.filter((r) => r.m.startsWith(y)).map((r) => Number(r.value));
+            byYear[y] = Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10;
+          }
+        }
+        return { clave: key, nombre: k.name, meses, serie: h, promedio_por_anio: rows.length ? byYear : undefined, cambio_promedio_mensual: Math.round(slope * 100) / 100, proyeccion: proj, meses_para_llegar_a_la_meta: k.state === "ok" ? 0 : monthsToTarget, meta: k.target };
       });
       return {
-        lines: out.map((o) => `${o.nombre}: ${o.serie[0]} → ${o.serie[o.serie.length - 1]} (${o.cambio_promedio_mensual > 0 ? "+" : ""}${o.cambio_promedio_mensual}/mes)`).slice(0, 3),
+        ms,
+        lines: out.map((o) => `${o.nombre}: ${o.serie[0]} (${o.meses[0]}) → ${o.serie[o.serie.length - 1]} (${o.cambio_promedio_mensual > 0 ? "+" : ""}${o.cambio_promedio_mensual}/mes)`).slice(0, 3),
         data: { tendencias: out },
       };
     }
@@ -399,6 +504,9 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
       };
     }
     case "proponer_medida_correctiva": {
+      // Si el modelo omite un campo obligatorio, no se registra nada: se le devuelve el error para que reintente
+      const faltan = ["kpi", "titulo", "descripcion_no_conformidad", "causa", "medida", "responsable", "fecha_limite"].filter((k) => !String(args[k] ?? "").trim());
+      if (faltan.length) return { lines: [`Faltan campos: ${faltan.join(", ")}`], data: { error: `Faltan campos obligatorios: ${faltan.join(", ")}. Vuelve a llamar con todos.` } };
       const a = await proposeAction({
         kpi: String(args.kpi),
         title: String(args.titulo),

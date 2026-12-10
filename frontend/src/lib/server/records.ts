@@ -8,7 +8,8 @@ import type { DocDef, HistoryEntry } from "@/lib/docs/types";
 type ActionRow = { id: string; kpi_key: string; estado: CorrectiveAction["status"]; datos: Omit<CorrectiveAction, "id" | "kpi" | "status"> };
 
 async function ensureSeeded() {
-  const rows = await appGet<{ n: string }>("SELECT count(*)::text n FROM app.medida_correctiva");
+  // Solo cuenta las de 2026: las de 2024 y 2025 son historia (db/seed_historia.sql) y el reinicio no las borra
+  const rows = await appGet<{ n: string }>("SELECT count(*)::text n FROM app.medida_correctiva WHERE id LIKE 'MC-2026-%'");
   if (rows && rows[0].n === "0") {
     // Solo las medidas de meses anteriores (cerrada y en curso). Las propuestas de este mes las crea «Analizar el mes».
     for (const a of INITIAL_ACTIONS.filter((x) => x.status !== "propuesta")) {

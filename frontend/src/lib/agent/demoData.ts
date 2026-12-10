@@ -17,6 +17,10 @@ export interface CorrectiveAction {
   created: string;
   /** Resultado de la revisión de efectividad (solo acciones cerradas) */
   effectiveness?: string;
+  /** Fecha en que se implementó (dd/mm/aaaa, solo cerradas) */
+  implemented?: string;
+  /** Fecha de la revisión de efectividad (dd/mm/aaaa) */
+  reviewed?: string;
 }
 
 export const ACTION_STATUS: Record<ActionStatus, { label: string; tone: "warn" | "accent" | "ok" | "muted" }> = {

@@ -39,3 +39,4 @@ knowledge/**/raw_pdfs/*
 !knowledge/**/raw_pdfs/.gitkeep
 knowledge/**/raw_html/*
 !knowledge/**/raw_html/.gitkeep
+.vercel

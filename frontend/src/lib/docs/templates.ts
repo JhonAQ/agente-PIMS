@@ -293,6 +293,11 @@ export function trainingPlan(ctx: DocContext): DocDef {
 export function correctiveForm(ctx: DocContext): DocDef {
   const a = ctx.action!;
   const approved = a.status === "en_curso" || a.status === "cerrada";
+  // Antecedentes: otras medidas del mismo indicador registradas antes (por ejemplo, MC-2024-003 para MC-2026-011)
+  const similar = ctx.actions.filter((x) => x.kpi === a.kpi && x.id < a.id).map((x) => x.id).sort().reverse();
+  // MC-2026-009 (dato inicial de la demo) no guarda las fechas: se usan las de su ficha
+  const implemented = a.status === "cerrada" ? (a.implemented ?? "28/09/2026") : "";
+  const reviewed = a.effectiveness ? `${a.reviewed ?? "01/11/2026"} · ${a.effectiveness}` : "";
   return {
     id: `mc:${a.id}`,
     title: "Formulario para medidas correctivas",
@@ -316,7 +321,7 @@ export function correctiveForm(ctx: DocContext): DocDef {
             { label: "Firma", value: "" },
           ],
           [{ label: "Causa de la no-conformidad:", value: a.cause, span: 3, minH: 56 }],
-          [{ label: "Si ya existe una no conformidad similar, indique aquí su Medida correctiva Nro.:", value: "Ninguna", span: 3 }],
+          [{ label: "Si ya existe una no conformidad similar, indique aquí su Medida correctiva Nro.:", value: similar.length ? similar.join(", ") : "Ninguna", span: 3 }],
           [{ label: "¿Es necesario tomar medidas correctivas? SÍ - NO (marcar con un círculo)", value: a.status === "rechazada" ? "NO" : "SÍ", span: 3 }],
           [{ label: "Medida correctiva a implementar:", value: a.action, span: 3, minH: 64 }],
           [{ label: "¿Quién debe estar informado sobre la medida implementada?:", value: `${ctx.org.roles.dpo} · Agente de Acciones Correctivas (Grupo 6)`, span: 3 }],
@@ -325,8 +330,8 @@ export function correctiveForm(ctx: DocContext): DocDef {
             { label: "Fecha límite para la implementación", value: a.due },
             { label: "Persona responsable de la implementación", value: a.owner },
           ],
-          [{ label: "Medida correctiva implementada el:", value: a.status === "cerrada" ? "28/09/2026" : "", span: 2 }, { label: "Firma", value: "" }],
-          [{ label: "Efectividad de la medida implementada revisada el:", value: a.effectiveness ? `01/11/2026 · ${a.effectiveness}` : "", span: 2 }, { label: "Firma", value: "" }],
+          [{ label: "Medida correctiva implementada el:", value: implemented, span: 2 }, { label: "Firma", value: "" }],
+          [{ label: "Efectividad de la medida implementada revisada el:", value: reviewed, span: 2 }, { label: "Firma", value: "" }],
           [{ label: "Si es necesario realizar cambios al documento, especifíquelos aquí:", value: "", span: 2, minH: 40 }, { label: "Firma", value: "" }],
         ],
       },

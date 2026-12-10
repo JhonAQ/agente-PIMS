@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   if (!enabled()) return Response.json({ ok: false, error: "Reinicio deshabilitado" }, { status: 403 });
   const { who } = (await req.json().catch(() => ({}))) as { who?: string };
   const ok = await appRun(`BEGIN;
-    DELETE FROM app.medida_correctiva;
+    DELETE FROM app.medida_correctiva WHERE id LIKE 'MC-2026-%';
     DELETE FROM app.documento;
     DELETE FROM app.bitacora;
     DELETE FROM app.plantilla WHERE origen = 'subida';

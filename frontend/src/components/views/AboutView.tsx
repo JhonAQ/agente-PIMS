@@ -14,6 +14,8 @@ const CYCLE = [
 ];
 
 const TOOLS: { name: string; does: string; kind: "lectura" | "borrador" | "escritura" }[] = [
+  { name: "gestitel_indicadores", does: "Lee en vivo los indicadores de GESTITEL por su API REST", kind: "lectura" },
+  { name: "gestitel_registros", does: "Lee registros de GESTITEL sin datos personales para hallar la causa", kind: "lectura" },
   { name: "consultar_indicadores", does: "Calcula los 20 KPIs y los compara con su meta", kind: "lectura" },
   { name: "detalle_indicador", does: "Muestra qué registros explican un valor", kind: "lectura" },
   { name: "ver_tendencia", does: "Evolución mensual y proyección", kind: "lectura" },

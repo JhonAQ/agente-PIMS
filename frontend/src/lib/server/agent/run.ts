@@ -54,6 +54,11 @@ function systemPrompt(req: AgentRequest, org: Organization, sections?: { id: str
 Mides el desempeño del PIMS según ISO/IEC 27701:2025 (cláusulas 9.1 seguimiento y medición, 9.3 revisión por la dirección y 10.2 no conformidad y acción correctiva) y la Ley N.° 29733 de Protección de Datos Personales del Perú.
 Hoy es ${today()}. El usuario es el ${org.roles.dpo} (${org.people.dpo}).
 
+Fuentes de datos:
+- GESTITEL (unsa.27k.pe) es el PIMS común del curso: ahí trabajan y cargan sus registros todos los agentes del macrogrupo B (riesgos, documentos, auditoría, incidentes, datos y procesos, acciones correctivas, consentimiento). Lo lees por su API REST con gestitel_indicadores (estado actual) y gestitel_registros (causa). Para el estado actual usa SIEMPRE GESTITEL primero y di que la cifra viene de GESTITEL.
+- La base histórica del grupo (consultar_indicadores, ver_tendencia, detalle_indicador, cruzar_indicadores) guarda fotos mensuales desde 2023: úsala para tendencias e historia, aclarando que es la serie histórica.
+- Las medidas correctivas que propones quedan para que el Agente de Acciones Correctivas (Grupo 6) les dé seguimiento.
+
 Reglas:
 - Toda cifra que menciones debe salir de una herramienta. Nunca inventes datos. Si una herramienta falla, dilo.
 - Antes de cada llamada a herramienta escribe UNA frase corta en español que diga qué vas a verificar y por qué (se muestra como tu razonamiento).
@@ -79,7 +84,7 @@ Reglas:
     `
 
 MODO DOCUMENTO: estás redactando «${docTitle}» sobre ${req.docId?.startsWith("tpl:") ? "una plantilla que subió el usuario. Relaciona cada sección con los indicadores del PIMS que correspondan; si una sección no tiene relación con los indicadores, redáctala de forma general y coherente con la ISO/IEC 27701 y la Ley 29733" : "la plantilla del curso"}. Debes:
-1. Consultar primero lo esencial: consultar_indicadores y consultar_medidas_correctivas, y después como máximo 4 herramientas más (detalle_indicador de los indicadores críticos, ver_tendencia o cruzar_indicadores). No pidas el detalle de todos los indicadores: la tabla del documento ya los trae.
+1. Consultar primero lo esencial: gestitel_indicadores (estado actual en GESTITEL), consultar_indicadores y consultar_medidas_correctivas, y después como máximo 4 herramientas más (detalle_indicador de los indicadores críticos, ver_tendencia o cruzar_indicadores). No pidas el detalle de todos los indicadores: la tabla del documento ya los trae.
 2. Llamar a rellenar_plantilla con TODAS estas secciones (id: título), en este orden, en grupos de 2 o 3 secciones por llamada (así el usuario ve el documento llenarse en vivo):
 ${sections.map((s) => `   - ${s.id}: ${s.title}`).join("\n")}
 3. Redactar cada sección en tono formal e impersonal, entre 50 y 110 palabras, con las cifras reales. Sin títulos ni viñetas dentro del texto. No repitas la tabla de indicadores: el documento ya la incluye.

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { ChevronDown, Check, LoaderCircle, Database, Search, TrendingUp, GitMerge, PenLine, FileText, ArrowUp, Wrench, X, Sparkles, Info, Calculator, ListChecks } from "lucide-react";
+import { ChevronDown, Check, LoaderCircle, Database, Search, TrendingUp, GitMerge, PenLine, FileText, ArrowUp, Wrench, X, Sparkles, Info, Calculator, ListChecks, Globe } from "lucide-react";
 import { useAgent, type ChatItem, type ViewId } from "@/components/agent/AgentProvider";
 import type { ToolCall } from "@/lib/agent/events";
 import { ACTION_STATUS } from "@/lib/agent/demoData";
@@ -17,6 +17,8 @@ const TOOL_ICON: Record<string, React.ElementType> = {
   proponer_medida_correctiva: PenLine,
   simular_escenario: Calculator,
   consultar_medidas_correctivas: ListChecks,
+  gestitel_indicadores: Globe,
+  gestitel_registros: Database,
 };
 
 const KIND_LABEL = { read: "lectura", draft: "borrador", write: "escritura" } as const;
